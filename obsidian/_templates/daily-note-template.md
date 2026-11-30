@@ -126,7 +126,7 @@ await dv.view("_globals/views/task-rollover");
 
 ## Dev Activity
 
-> [!dev]+ Open now
+> [!dev]+ Open Sessions
 > ```dataviewjs
 > await dv.view("_globals/views/open-sessions");
 > ```

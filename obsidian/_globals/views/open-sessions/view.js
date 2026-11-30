@@ -1,9 +1,12 @@
-// "Open now": the projects you have open right now and where - JetBrains IDE
+// "Open Sessions": the projects you have open right now and where - JetBrains IDE
 // windows plus terminal sessions running nvim / Claude Code / opencode / …,
 // grouped by git repository.
 //   await dv.view("_globals/views/open-sessions")
-// macOS desktop only, today's note only. Read-only: one `ps`, one `lsof` and the
-// IDEs' recentProjects.xml. Refreshes every minute and on the ↻ button.
+// macOS desktop only; live data, so it only scans on today's note (other notes
+// say so instead of showing stale sessions). Read-only: one `ps`, one `lsof`
+// and the IDEs' recentProjects.xml. Refreshes every minute and on the ↻ button.
+// Nothing found? The footer's tooltip shows what the scan saw (also logged to
+// the dev console as "open-sessions:").
 
 const TOOLS = {   // process name -> how it is shown
   nvim: { label: "nvim", icon: "terminal-square", cls: "is-editor" },
@@ -26,7 +29,10 @@ const node = (() => {
   try { return { cp: require("child_process"), fs: require("fs"), path: require("path"), os: require("os") }; }
   catch { return null; }
 })();
-const { setIcon, Notice } = require("obsidian");
+// `require("obsidian")` only works inside plugins, not in Dataview scripts - use
+// the globals Obsidian puts on window instead (icons are optional).
+const setIcon = window.setIcon ?? (() => { try { return require("obsidian").setIcon; } catch { return null; } })();
+const Notice = window.Notice;
 const moment = window.moment;
 
 const name = dv.current()?.file?.name ?? "";
@@ -42,8 +48,15 @@ if (!dv.container.dataset.keepRendered) {
 }
 dv.container.querySelectorAll(".os").forEach((e) => e.remove());
 
+// Obsidian started from the Dock gets a minimal PATH, so call the tools by
+// their absolute paths. lsof exits 1 when one pid has gone away - keep its output.
+const BIN = { ps: "/bin/ps", lsof: "/usr/sbin/lsof" };
+const diag = [];
 const run = (cmd, args) => new Promise((resolve) => {
-  node.cp.execFile(cmd, args, { timeout: 5000, maxBuffer: 8e6 }, (err, out) => resolve(String(out ?? "")));
+  node.cp.execFile(BIN[cmd] ?? cmd, args, { timeout: 8000, maxBuffer: 16e6 }, (err, out, errOut) => {
+    if (err && !String(out ?? "").trim()) diag.push(`${cmd}: ${err.code ?? ""} ${String(errOut || err.message).trim().split("\n")[0]}`);
+    resolve(String(out ?? ""));
+  });
 });
 const home = () => node.os.homedir();
 const tilde = (p) => (p.startsWith(home()) ? "~" + p.slice(home().length) : p);
@@ -82,7 +95,8 @@ function ideProjects(runningApps) {
       const ts = Number(m[3].match(/name="activationTimestamp" value="(\d+)"/)?.[1] ?? 0);
       out.push({
         dir: unxml(m[1]).replace("$USER_HOME$", home()),
-        badge: { label: IDES[product], detail: title.split(" – ").slice(1).join(" – "), icon: "code-2", cls: "is-ide", ts },
+        badge: { label: IDES[product], detail: title.split(" – ").slice(1).join(" – "), icon: "code-2", cls: "is-ide", ts,
+          target: { app: IDES[product], path: unxml(m[1]).replace("$USER_HOME$", home()) } },
       });
     }
   }
@@ -90,6 +104,7 @@ function ideProjects(runningApps) {
 }
 
 async function collect() {
+  diag.length = 0;
   const ps = await run("ps", ["-axo", "pid=,ppid=,tty=,args="]);
   const procs = new Map();
   for (const line of ps.split("\n")) {
@@ -98,11 +113,15 @@ async function collect() {
   }
   const appOf = (args) => args.match(/\/([^/]+)\.app\/Contents\/MacOS\//)?.[1];
   const runningApps = new Set([...procs.values()].map((p) => appOf(p.args)).filter(Boolean));
+  // the app a process runs in: { app: bundle name, label: how to show it }
   const host = (p) => {
     for (let q = procs.get(p.ppid), n = 0; q && n < 30; q = procs.get(q.ppid), n++) {
       const app = appOf(q.args);
-      if (app) return /IDEA|Storm|Charm|Land|Rider|CLion|DataGrip|RustRover/.test(app)
-        ? `${app} terminal` : app === "Code" ? "VS Code terminal" : app;
+      if (app) return {
+        app,
+        label: /IDEA|Storm|Charm|Land|Rider|CLion|DataGrip|RustRover/.test(app) ? `${app} terminal`
+          : app === "Code" ? "VS Code terminal" : app,
+      };
     }
     return null;
   };
@@ -138,57 +157,131 @@ async function collect() {
     pr.ts = Math.max(pr.ts, badge.ts ?? 0);
     projects.set(root, pr);
   };
-  for (const ide of ideProjects(runningApps)) add(ide.dir, ide.badge);
+  const ides = ideProjects(runningApps);
+  for (const ide of ides) add(ide.dir, ide.badge);
   for (const t of tools) {
     const cwd = cwds.get(t.p.pid);
     if (!cwd) continue;
     add(cwd, {
       label: t.tool.label,
       detail: t.file ? node.path.basename(t.file) : "",
-      where: [t.host, t.tty].filter(Boolean).join(" · "),
+      where: [t.host?.label, t.tty].filter(Boolean).join(" · "),
       icon: t.tool.icon, cls: t.tool.cls, ts: Date.now(),
+      target: t.host ? { app: t.host.app, path: gitRoot(cwd), tty: t.tty } : null,
     });
   }
+  diag.push(`${procs.size} processes`, `${tools.length} terminal tools`, `${cwds.size} cwds`,
+    `${ides.length} IDE windows`, `apps: ${[...runningApps].filter((a) => /IDEA|Storm|Charm|Ghostty|iTerm|Terminal|WezTerm|Code/.test(a)).join(", ") || "none"}`);
+  console.debug("open-sessions:", diag.join(" · "));
   return [...projects.values()].sort((a, b) => b.badges.length - a.badges.length || b.ts - a.ts);
 }
+
+// ---- jump to a session -------------------------------------------------------
+// IDEs: `open -a <IDE> <project>` focuses the project's window (or opens it).
+// Terminal.app / iTerm2: select the tab/session whose tty matches via AppleScript
+// (macOS asks once for permission to control the app). Other terminals such as
+// Ghostty cannot select a tab from outside, so they are just brought to front.
+const IDE_APP = /IDEA|Storm|Charm|Land|Rider|CLion|DataGrip|RustRover|^Code$/;
+const osa = (script) => new Promise((resolve) =>
+  node.cp.execFile("/usr/bin/osascript", ["-e", script], { timeout: 5000 }, (err) => resolve(!err)));
+const TTY_SCRIPTS = {
+  Terminal: (tty) => `tell application "Terminal"
+    activate
+    repeat with w in windows
+      repeat with t in tabs of w
+        if tty of t is "/dev/${tty}" then
+          set selected of t to true
+          set index of w to 1
+          return
+        end if
+      end repeat
+    end repeat
+  end tell`,
+  iTerm2: (tty) => `tell application "iTerm2"
+    activate
+    repeat with w in windows
+      repeat with t in tabs of w
+        repeat with s in sessions of t
+          if tty of s is "/dev/${tty}" then
+            select w
+            tell t to select
+            tell s to select
+            return
+          end if
+        end repeat
+      end repeat
+    end repeat
+  end tell`,
+};
+TTY_SCRIPTS.iTerm = TTY_SCRIPTS.iTerm2;
+
+async function focus(target, fallbackPath) {
+  try {
+    if (!target) throw new Error("no target");
+    if (IDE_APP.test(target.app)) {
+      await run("/usr/bin/open", ["-a", target.app, target.path]);
+    } else if (target.tty && TTY_SCRIPTS[target.app] && /^ttys?\d+$/.test(target.tty)) {
+      if (!(await osa(TTY_SCRIPTS[target.app](target.tty)))) await run("/usr/bin/open", ["-a", target.app]);
+    } else {
+      await run("/usr/bin/open", ["-a", target.app]);
+    }
+  } catch {
+    try { require("electron").shell.openPath(fallbackPath); }
+    catch { navigator.clipboard.writeText(fallbackPath); if (Notice) new Notice(`Copied ${tilde(fallbackPath)}`); }
+  }
+}
+// what the project name opens: an IDE window first, else the newest session
+const primary = (pr) =>
+  (pr.badges.find((b) => b.target && IDE_APP.test(b.target.app)) ?? pr.badges.find((b) => b.target))?.target;
 
 function render(box, projects) {
   box.empty();
   const head = box.createDiv({ cls: "os-head" });
-  head.createSpan({ text: `Open now · ${projects.length} project${projects.length === 1 ? "" : "s"}` });
+  const sessions = projects.reduce((n, p) => n + p.badges.length, 0);
+  head.createSpan({ text: `${projects.length} project${projects.length === 1 ? "" : "s"} · ${sessions} session${sessions === 1 ? "" : "s"}` });
   const btn = head.createEl("button", { cls: "os-refresh", text: "↻", attr: { title: "Refresh" } });
   btn.addEventListener("click", () => refresh(box));
-  if (!projects.length) box.createDiv({ cls: "os-empty", text: "Nothing open — no IDE windows or terminal sessions found." });
+  if (!projects.length) box.createDiv({ cls: "os-empty", text: `No sessions found (${diag.join(" · ")}).` });
   for (const pr of projects) {
     const row = box.createDiv({ cls: "os-project" });
     const nameEl = row.createSpan({ cls: "os-name", text: node.path.basename(pr.root) || pr.root, attr: { title: tilde(pr.root) } });
-    nameEl.addEventListener("click", () => {
-      try { require("electron").shell.openPath(pr.root); }
-      catch { navigator.clipboard.writeText(pr.root); new Notice(`Copied ${tilde(pr.root)}`); }
-    });
+    const main = primary(pr);
+    nameEl.title = `${tilde(pr.root)}\nClick: open in ${main?.app ?? "Finder"}`;
+    nameEl.addEventListener("click", () => focus(main, pr.root));
     const badges = row.createDiv({ cls: "os-badges" });
     for (const b of pr.badges) {
       const el = badges.createSpan({
         cls: `os-badge ${b.cls}`,
-        attr: { title: [b.label, b.detail, b.where].filter(Boolean).join(" — ") },
+        attr: { title: [b.label, b.detail, b.where].filter(Boolean).join(" — ") + (b.target ? `\nClick: go to ${b.target.app}` : "") },
       });
-      try { setIcon(el.createSpan(), b.icon); } catch {}
+      if (b.target) {
+        el.addClass("is-link");
+        el.addEventListener("click", () => focus(b.target, pr.root));
+      }
+      if (setIcon) try { setIcon(el.createSpan(), b.icon); } catch {}
       el.createSpan({ text: b.detail ? `${b.label} · ${b.detail}` : b.where ? `${b.label} · ${b.where.split(" · ").pop()}` : b.label });
     }
   }
-  box.createDiv({ cls: "os-foot", text: `updated ${moment().format("HH:mm")}` });
+  box.createDiv({ cls: "os-foot", text: `updated ${moment().format("HH:mm")}`, attr: { title: diag.join("\n") } });
 }
 
 async function refresh(box) {
   try { render(box, await collect()); }
-  catch (e) { box.empty(); box.createDiv({ cls: "os-empty", text: `Open now failed: ${e.message ?? e}` }); }
+  catch (e) {
+    console.error("open-sessions:", e);
+    box.empty();
+    box.createDiv({ cls: "os-empty", text: `Open Sessions failed: ${e.message ?? e}` });
+  }
 }
 
-if (isToday) {
-  const box = dv.el("div", "", { cls: "os" });
-  if (!node || process.platform !== "darwin") {
-    box.createDiv({ cls: "os-empty", text: "Open now: macOS desktop only." });
-  } else {
+const box = dv.el("div", "", { cls: "os" });
+if (!isToday) {
+  box.createDiv({ cls: "os-empty", text: "Live sessions are shown on today's note only." });
+} else if (!node || typeof process === "undefined" || process.platform !== "darwin") {
+  box.createDiv({ cls: "os-empty", text: "Open Sessions: macOS desktop only." });
+} else {
+  box.createDiv({ cls: "os-empty", text: "Scanning…" });
+  {
     await refresh(box);
     const timer = window.setInterval(() => { if (box.isConnected) refresh(box); }, REFRESH_SECONDS * 1000);
     dv.component.registerInterval(timer);

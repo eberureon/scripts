@@ -59,9 +59,10 @@ const tasksIn = (p, done) => {
 
 switch (input?.section) {
   case "hours": {
-    // Worked time of the current ISO week, from the clock_in / clock_out
-    // properties the daily notes record. Must match the worktime view: a closed
-    // day has the lunch break deducted, a day still running does not.
+    // Worked time of the current ISO week, from the clock_in / clock_out /
+    // pause_start / pause_total properties. Must match the worktime view: a
+    // closed day has max(tracked pauses, BREAK_MIN) deducted, a day still
+    // running only the pauses taken so far.
     const BREAK_MIN = 30;
     const mins = (v) => {
       const m = String(v ?? "").match(/(\d{1,2}):(\d{2})/);
@@ -74,8 +75,12 @@ switch (input?.section) {
         const fm = app.metadataCache.getFileCache(app.vault.getAbstractFileByPath(p.file.path))?.frontmatter ?? {};
         const a = mins(fm.clock_in), b = mins(fm.clock_out);
         if (a == null) return { page: p, worked: 0, running: false };
-        const gross = ((b ?? (new Date().getHours() * 60 + new Date().getMinutes())) - a + 1440) % 1440;
-        return { page: p, worked: b == null ? gross : Math.max(0, gross - BREAK_MIN), running: b == null };
+        const now = new Date().getHours() * 60 + new Date().getMinutes();
+        const gross = ((b ?? now) - a + 1440) % 1440;
+        const ps = mins(fm.pause_start);
+        const pause = Math.max(0, Math.round(Number(fm.pause_total) || 0)) +
+          (b == null && ps != null ? (now - ps + 1440) % 1440 : 0);
+        return { page: p, worked: Math.max(0, gross - (b == null ? pause : Math.max(pause, BREAK_MIN))), running: b == null };
       })
       .filter((d) => d.worked > 0 || d.running);
 

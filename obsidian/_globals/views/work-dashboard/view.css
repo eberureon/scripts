@@ -6,13 +6,18 @@
 }
 .work-dashboard .dataview.table-view-table th,
 .work-dashboard .dataview.table-view-table td {
-  border: 1px solid var(--text-normal);
-  padding: 0.4em 0.65em;
+  border: none;
+  border-bottom: 1px solid var(--background-modifier-border);
+  padding: 0.45em 0.65em;
   vertical-align: top;
 }
 .work-dashboard .dataview.table-view-table th {
-  background: var(--background-modifier-hover);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.8em;
   font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 /* everything but the task text: single line, centred */
 .work-dashboard .dataview.table-view-table th:not(:first-child),
@@ -54,14 +59,14 @@
 .wkhours-fill {
   height: 100%;
   border-radius: inherit;
-  background: var(--interactive-accent);
+  background: #dc052d;
   transition: width 0.3s ease;
 }
 /* the day still running reads as provisional */
 .wkhours-row.is-running .wkhours-fill {
   background: repeating-linear-gradient(
     135deg,
-    var(--interactive-accent) 0 6px,
+    #dc052d 0 6px,
     var(--background-modifier-border) 6px 12px
   );
 }

@@ -1,0 +1,53 @@
+/* FC Bayern match chip (_globals/views/fcb-match/view.js). */
+.fcbm {
+  --fcb-red: #dc052d;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.2em 0.75em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 999px;
+  background: var(--background-primary);
+  color: var(--text-muted);
+  font-size: 0.74em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fcbm-dot {
+  width: 0.45em;
+  height: 0.45em;
+  border-radius: 50%;
+  background: var(--fcb-red);
+}
+.fcbm-label { color: var(--text-faint); }
+.fcbm-team { color: var(--text-normal); font-weight: 600; }
+.fcbm-sep { color: var(--text-faint); }
+.fcbm-score {
+  padding: 0 0.35em;
+  border-radius: 4px;
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+  font-weight: 700;
+}
+.fcbm-comp {
+  padding-left: 0.45em;
+  border-left: 1px solid var(--background-modifier-border);
+  color: var(--text-faint);
+  font-size: 0.9em;
+  letter-spacing: 0.04em;
+}
+.fcbm.is-draw .fcbm-dot { background: var(--text-faint); }
+.fcbm.is-loss .fcbm-dot { background: var(--text-faint); opacity: 0.5; }
+.fcbm.is-win .fcbm-score { background: color-mix(in srgb, var(--fcb-red) 14%, transparent); }
+
+.fcbm-live .fcbm-dot { animation: fcbm-pulse 1.6s ease-in-out infinite; }
+.fcbm-livetag {
+  font-size: 0.85em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fcb-red);
+}
+.fcbm.fcbm-live { border-color: color-mix(in srgb, var(--fcb-red) 50%, transparent); }
+@keyframes fcbm-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .fcbm-live .fcbm-dot { animation: none; } }

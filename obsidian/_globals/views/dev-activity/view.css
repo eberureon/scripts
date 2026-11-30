@@ -1,0 +1,62 @@
+/* Dev Activity (_globals/views/dev-activity/view.js). */
+.dva {
+  --fcb-red: #dc052d;
+  --fcb-navy: #0066b2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+  font-size: 0.88em;
+}
+.dva-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  margin-top: 0.5em;
+  color: var(--text-muted);
+  font-size: 0.78em;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.dva-head:first-child { margin-top: 0; }
+.dva-count {
+  padding: 0 0.5em;
+  border-radius: 999px;
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+  letter-spacing: 0;
+}
+.dva-empty { color: var(--text-faint); font-style: italic; }
+.dva-list { display: flex; flex-direction: column; gap: 0.5em; }
+.dva-repo-name {
+  color: var(--text-normal);
+  font-weight: 600;
+}
+.dva-commit, .dva-pr {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: baseline;
+  gap: 0.6em;
+  padding: 0.12em 0 0.12em 0.7em;
+  border-left: 2px solid var(--background-modifier-border);
+}
+.dva-pr { grid-template-columns: auto 1fr auto auto; border-left-color: color-mix(in srgb, var(--fcb-navy) 50%, transparent); }
+.dva-commit:hover { border-left-color: var(--fcb-red); }
+.dva-time { color: var(--text-faint); font-size: 0.85em; font-variant-numeric: tabular-nums; }
+.dva-hash {
+  color: var(--text-faint);
+  font-family: var(--font-monospace);
+  font-size: 0.82em;
+}
+.dva-subject { color: var(--text-normal); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dva-repo-chip {
+  padding: 0.05em 0.5em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 0.8em;
+  white-space: nowrap;
+}
+.dva-pr-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dva-draft { color: var(--text-faint); font-size: 0.8em; }
+

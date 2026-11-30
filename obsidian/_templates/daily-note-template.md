@@ -21,12 +21,36 @@ const parsed = moment(tp.file.title, "YYYY-MM-DD", true);
 const day = parsed.isValid() ? parsed : moment();
 const monthFolder = (d) => `${DAILIES}/${d.clone().locale("en").format("YYMM_MMM")}`;
 
-// Move this note into its month folder if it was created anywhere else.
+/* Duplicate guard. The core "Open today's daily note" command only looks in its
+   own folder (00_Dailies/), so when today's note already sits in its month
+   folder it creates a second file and runs this template on it. Open the real
+   note instead and throw the fresh copy away once Templater is done with it. */
+const self = tp.config.target_file;
+const existing = parsed.isValid() && app.vault.getMarkdownFiles()
+  .find(f => isDaily(f) && f.basename === tp.file.title && f.path !== self.path);
+if (existing) {
+  new Notice(`Today's note already exists — opened ${existing.path}`);
+  setTimeout(async () => {
+    try {
+      await app.workspace.getLeaf(false).openFile(existing);
+      await app.fileManager.trashFile(self);
+    } catch (e) { console.warn("daily-note-template: duplicate cleanup failed", e); }
+  }, 300);
+  return;
+}
+
+// Move this note into its month folder if it was created anywhere else. A
+// failure here must not abort the template - the note just stays where it is.
 if (parsed.isValid()) {
   const target = monthFolder(day);
   if (tp.file.folder(true) !== target) {
-    if (!app.vault.getAbstractFileByPath(target)) await app.vault.createFolder(target);
-    await tp.file.move(`${target}/${tp.file.title}`);
+    try {
+      if (!app.vault.getAbstractFileByPath(target)) await app.vault.createFolder(target).catch(() => {});
+      await tp.file.move(`${target}/${tp.file.title}`);
+    } catch (e) {
+      console.warn("daily-note-template: move failed", e);
+      new Notice(`Daily note: could not move into ${target} (${e.message ?? e})`);
+    }
   }
 }
 
@@ -38,8 +62,11 @@ const prev = app.vault.getMarkdownFiles()
   .pop();
 let todosToday = "> - [ ] Add task you are tackling today.";
 let generalNotesToday = "> - [ ] Add a general task.";
-if (prev) {
-  const lines = (await app.vault.read(prev)).split("\n");
+let prevText = "";
+try { prevText = prev ? await app.vault.read(prev) : ""; }
+catch (e) { console.warn("daily-note-template: could not read previous note", e); }
+if (prevText) {
+  const lines = prevText.split("\n");
   const start = lines.findIndex(l => /^>\s*\[!abstract\][+-]?\s*TODOs (Tomorrow|Next Day)/i.test(l));
   if (start !== -1) {
     const body = [];
@@ -55,12 +82,13 @@ if (prev) {
     if (real.length) generalNotesToday = real.join("\n");
   }
 }
--%>
+%>
 ```dataviewjs
+
 await dv.view("_globals/views/daily-header");
 ```
 
-<% tp.web.daily_quote() %>
+<%* try { tR += await tp.web.daily_quote(); } catch (e) { console.warn("daily quote unavailable", e); } %>
 
 > [!clock] Work Time
 > ```dataviewjs
@@ -94,7 +122,7 @@ await dv.view("_globals/views/task-rollover");
 
 ## Daily Notes
 
-**TODO**
+<% tp.file.cursor(1) %>
 
 ## Dev Activity
 

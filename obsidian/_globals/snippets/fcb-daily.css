@@ -70,13 +70,22 @@
 
 /* ---------- Callouts: one calm look, the left edge carries the meaning ---------- */
 .daily-note .callout {
-  --callout-padding: 0.7em 1em;
-  background: transparent;
+  --callout-padding: 0.75em 1.05em;
+  background: var(--background-primary);
   border: 1px solid var(--fcb-line);
   border-left: 3px solid rgb(var(--callout-color));
   border-radius: var(--radius-m);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 2px 8px -4px rgba(0, 0, 0, 0.08);
   mix-blend-mode: normal;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
+.daily-note .callout:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05), 0 8px 20px -8px rgba(0, 0, 0, 0.18);
+}
+/* collapse chevron eases instead of snapping */
+.daily-note .callout-fold .svg-icon { transition: transform 0.2s ease; }
+.daily-note .callout.is-collapsed .callout-fold .svg-icon { transform: rotate(-90deg); }
 .daily-note .callout-title {
   font-size: 0.78em;
   font-weight: 600;
@@ -93,6 +102,9 @@
 .daily-note .callout[data-callout="abstract"] { --callout-color: var(--fcb-navy-rgb); --callout-icon: lucide-calendar-arrow-up; }
 .daily-note .callout[data-callout="note"]     { --callout-color: 120, 128, 138; --callout-icon: lucide-list; }
 .daily-note .callout[data-callout="example"]  { --callout-color: 160, 166, 174; --callout-icon: lucide-file-clock; }
+.daily-note .callout[data-callout="dev"]      { --callout-color: var(--fcb-navy-rgb); --callout-icon: lucide-git-commit-horizontal; }
+/* widget hosts: no card chrome around the header and the work-time widget */
+.daily-note .callout[data-callout="clock"] { box-shadow: none; transform: none; }
 
 /* Daily quote (Templater's tp.web.daily_quote renders a quote callout) */
 .daily-note .callout[data-callout="quote"] {
@@ -112,9 +124,15 @@
   border-radius: 4px;
   border-color: var(--text-faint);
 }
+.daily-note input[type="checkbox"] { transition: background-color 0.15s, border-color 0.15s; }
 .daily-note input[type="checkbox"]:checked {
   background-color: var(--fcb-red);
   border-color: var(--fcb-red);
+  animation: fcb-tick 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes fcb-tick {
+  0% { transform: scale(0.75); }
+  100% { transform: scale(1); }
 }
 .daily-note .task-list-item.is-checked,
 .daily-note .HyperMD-task-line[data-task="x"] {
@@ -144,4 +162,24 @@
 }
 .daily-note .dataview.table-view-table tbody tr:hover td {
   background: var(--background-modifier-hover);
+}
+.daily-note .dataview.table-view-table td {
+  padding-top: 0.3em;
+  padding-bottom: 0.3em;
+}
+/* Folder / time columns: quiet, monospace */
+.daily-note .dataview.table-view-table td:not(:first-child) {
+  color: var(--text-faint);
+  font-family: var(--font-monospace);
+  font-size: 0.85em;
+}
+
+/* Dataview blocks: drop the default block padding so widgets sit flush */
+.daily-note .block-language-dataviewjs { margin: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .daily-note .callout,
+  .daily-note .callout:hover,
+  .daily-note input[type="checkbox"]:checked,
+  .daily-note .callout-fold .svg-icon { transition: none; animation: none; transform: none; }
 }

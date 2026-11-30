@@ -1,0 +1,447 @@
+#!/usr/bin/env python3
+"""daily - the Obsidian daily note from the terminal (neovim, scripts, AI agents).
+
+Notes live in $OBSIDIAN_VAULT/00_Dailies/YYMM_MMM/YYYY-MM-DD.md, the same layout
+the Templater template (_templates/daily-note-template.md) uses. Keep the two in
+sync: the note body below mirrors the template's rendered output.
+
+  daily [today|tomorrow|yesterday|YYYY-MM-DD] [-e]   create if missing, print path (-e: open in $EDITOR)
+  daily in | out | pause                             clock in (-5 min) / out (+5 min) / toggle a pause
+  daily status                                       times, pause, worked, leave-at
+  daily log "text"                                   add a bullet to "Done Today"
+  daily sessions                                     open IDE projects and terminal sessions
+"""
+import datetime as dt
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+DAILIES = "00_Dailies"
+BREAK_MIN = 30          # minimum break deducted from a closed day (as in the worktime widget)
+TARGET_MIN = 8 * 60     # daily target
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def die(msg, code=1):
+    print(f"daily: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def vault() -> Path:
+    v = os.environ.get("OBSIDIAN_VAULT")
+    if not v:
+        die("set OBSIDIAN_VAULT to your vault folder")
+    p = Path(v).expanduser()
+    if not p.is_dir():
+        die(f"OBSIDIAN_VAULT does not exist: {p}")
+    return p
+
+
+def month_folder(d: dt.date) -> str:
+    return f"{DAILIES}/{d:%y%m}_{MONTHS[d.month - 1]}"
+
+
+def all_dailies(v: Path) -> dict:
+    root = v / DAILIES
+    return {f.stem: f for f in root.rglob("*.md") if DATE_RE.match(f.stem)} if root.is_dir() else {}
+
+
+def note_path(v: Path, d: dt.date) -> Path:
+    existing = all_dailies(v).get(d.isoformat())
+    return existing or v / month_folder(d) / f"{d.isoformat()}.md"
+
+
+# ---------------------------------------------------------------- note creation
+def callout_body(lines, header_re, placeholder_re):
+    start = next((i for i, l in enumerate(lines) if header_re.search(l)), -1)
+    if start == -1:
+        return None
+    body = []
+    for l in lines[start + 1:]:
+        if not l.startswith(">"):
+            break
+        body.append(l)
+    real = [l for l in body if not placeholder_re.search(l) and re.sub(r"^>\s*", "", l).strip()]
+    return "\n".join(real) if real else None
+
+
+def render(v: Path, d: dt.date) -> str:
+    title = d.isoformat()
+    todos = "> - [ ] Add task you are tackling today."
+    general = "> - [ ] Add a general task."
+    prev = sorted(k for k in all_dailies(v) if k < title)
+    if prev:
+        lines = all_dailies(v)[prev[-1]].read_text(encoding="utf-8").split("\n")
+        todos = callout_body(lines, re.compile(r"^>\s*\[!abstract\][+-]?\s*TODOs (Tomorrow|Next Day)", re.I),
+                             re.compile(r"Add tasks (that need to be tackled tomorrow|for the next working day) here")) or todos
+        general = callout_body(lines, re.compile(r"^>\s*\[!abstract\][+-]?\s*General TODOs Next Day$", re.I),
+                               re.compile(r"Add general tasks for the next working day here")) or general
+    nxt = (d + dt.timedelta(days=1)).isoformat()
+    week = d.isocalendar()[1]
+    return f"""---
+week: KW-{week:02d}
+date: {dt.date.today().isoformat()}
+clock_in:
+clock_out:
+pause_start:
+pause_total: 0
+tags:
+  - daily
+  - log
+cssclasses:
+  - daily-note
+---
+```dataviewjs
+await dv.view("_globals/views/daily-header");
+```
+
+> [!clock] Work Time
+> ```dataviewjs
+> await dv.view("_globals/views/worktime");
+> ```
+
+## [[Work Dashboard|Daily Tasks Log]]
+
+```dataviewjs
+await dv.view("_globals/views/task-progress");
+```
+
+> [!todo]+ TODOs Today
+{todos}
+
+> [!success]+ Done Today
+> Add task successfully finished today.
+
+> [!abstract]+ TODOs Next Day
+> Add tasks for the next working day here.
+
+> [!note]+ General TODOs
+{general}
+
+> [!abstract]+ General TODOs Next Day
+> Add general tasks for the next working day here.
+
+```dataviewjs
+await dv.view("_globals/views/task-rollover");
+```
+
+## Daily Notes
+
+**TODO**
+
+## Dev Activity
+
+> [!dev]+ Open now
+> ```dataviewjs
+> await dv.view("_globals/views/open-sessions");
+> ```
+
+> [!dev]- Commits & Pull Requests
+> ```dataviewjs
+> await dv.view("_globals/views/dev-activity");
+> ```
+
+## Today's Created Notes
+
+> [!example]- Created Today
+> ```dataview
+> table without id
+> file.link as Note,
+> file.folder as Folder,
+> file.ctime as "Created"
+> FROM ""
+> where file.ctime >= date({title}) AND file.ctime <= date({nxt}) AND file.path != this.file.path
+> sort file.ctime desc
+> ```
+
+> [!example]- Modified Today
+> ```dataview
+> table without id
+> file.link as Note,
+> file.folder as Folder,
+> file.mtime as "Last Modified"
+> FROM ""
+> where file.mtime >= date({title}) AND file.mtime <= date({nxt}) AND file.path != this.file.path
+> sort file.mtime desc
+> ```
+"""
+
+
+def ensure(v: Path, d: dt.date) -> Path:
+    p = note_path(v, d)
+    if not p.exists():
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(render(v, d), encoding="utf-8")
+    return p
+
+
+# ---------------------------------------------------------------- frontmatter
+def split_fm(text):
+    m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
+    if not m:
+        die("note has no frontmatter")
+    return m.group(1).split("\n"), text[m.end():]
+
+
+def fm_get(fm_lines, key):
+    for l in fm_lines:
+        m = re.match(rf"^{key}:\s*(.*)$", l)
+        if m:
+            val = m.group(1).strip().strip("'\"")
+            return None if val in ("", "null", "~") else val
+    return None
+
+
+def fm_set(fm_lines, key, value):
+    line = f"{key}:" if value is None else f"{key}: {value}"
+    for i, l in enumerate(fm_lines):
+        if re.match(rf"^{key}:", l):
+            fm_lines[i] = line
+            return
+    # keep the time fields together, after clock_out if present
+    anchor = next((i for i, l in enumerate(fm_lines) if l.startswith("clock_out:")), len(fm_lines) - 1)
+    fm_lines.insert(anchor + 1, line)
+
+
+def minutes(v):
+    m = re.search(r"(\d{1,2}):(\d{2})", str(v or ""))
+    return int(m.group(1)) * 60 + int(m.group(2)) if m else None
+
+
+def clock(m):
+    return f"{m // 60 % 24:02d}:{m % 60:02d}"
+
+
+def span(m):
+    return f"{m // 60} h {m % 60:02d} min" if m >= 60 else f"{m} min"
+
+
+def elapsed(a, b):
+    return (b - a) % 1440
+
+
+def now_min(offset=0):
+    t = dt.datetime.now() + dt.timedelta(minutes=offset)
+    return t.hour * 60 + t.minute
+
+
+def pause_total(fm):
+    try:
+        return max(0, round(float(fm_get(fm, "pause_total") or 0)))
+    except ValueError:
+        return 0
+
+
+def edit_today(fn):
+    v = vault()
+    p = ensure(v, dt.date.today())
+    fm, body = split_fm(p.read_text(encoding="utf-8"))
+    msg = fn(fm)
+    p.write_text("---\n" + "\n".join(fm) + "\n---\n" + body, encoding="utf-8")
+    print(msg)
+
+
+def cmd_in(fm):
+    if fm_get(fm, "clock_in"):
+        die(f"already clocked in at {fm_get(fm, 'clock_in')} - edit clock_in to change it")
+    t = clock(now_min(-5))
+    fm_set(fm, "clock_in", t)
+    return f"Clocked in at {t} (-5 min)"
+
+
+def cmd_out(fm):
+    if fm_get(fm, "clock_out"):
+        die(f"already clocked out at {fm_get(fm, 'clock_out')} - edit clock_out to change it")
+    end = now_min(5)
+    ps = minutes(fm_get(fm, "pause_start"))
+    if ps is not None:   # a running pause ends with the day
+        fm_set(fm, "pause_total", pause_total(fm) + elapsed(ps, end))
+        fm_set(fm, "pause_start", None)
+    fm_set(fm, "clock_out", clock(end))
+    start = minutes(fm_get(fm, "clock_in"))
+    if start is None:
+        return f"Clocked out at {clock(end)} - no clock_in recorded"
+    p = pause_total(fm)
+    worked = max(0, elapsed(start, end) - max(p, BREAK_MIN))
+    return f"Clocked out at {clock(end)} - {span(worked)} worked, {max(p, BREAK_MIN)} min break deducted"
+
+
+def cmd_pause(fm):
+    if minutes(fm_get(fm, "clock_in")) is None or fm_get(fm, "clock_out"):
+        die("pause is only available between clock in and clock out")
+    now = now_min()
+    ps = minutes(fm_get(fm, "pause_start"))
+    if ps is None:
+        fm_set(fm, "pause_start", clock(now))
+        if fm_get(fm, "pause_total") is None:
+            fm_set(fm, "pause_total", 0)
+        return f"Pause started at {clock(now)}"
+    added = elapsed(ps, now)
+    fm_set(fm, "pause_total", pause_total(fm) + added)
+    fm_set(fm, "pause_start", None)
+    return f"Pause ended - +{added} min (total {span(pause_total(fm))})"
+
+
+def cmd_status():
+    v = vault()
+    p = note_path(v, dt.date.today())
+    if not p.exists():
+        print("No note for today yet - run `daily`.")
+        return
+    fm, _ = split_fm(p.read_text(encoding="utf-8"))
+    start, end = minutes(fm_get(fm, "clock_in")), minutes(fm_get(fm, "clock_out"))
+    ps = minutes(fm_get(fm, "pause_start"))
+    now = now_min()
+    print(f"Note     {p.relative_to(v)}")
+    print(f"In/Out   {clock(start) if start is not None else '—'} / {clock(end) if end is not None else '—'}")
+    if start is None:
+        return
+    pause = pause_total(fm) + (elapsed(ps, now) if ps is not None and end is None else 0)
+    print(f"Pause    {span(pause)}{' (running since ' + clock(ps) + ')' if ps is not None and end is None else ''}")
+    if end is not None:
+        worked = max(0, elapsed(start, end) - max(pause, BREAK_MIN))
+        print(f"Worked   {span(worked)}  ({max(pause, BREAK_MIN)} min break deducted)")
+    else:
+        worked = max(0, elapsed(start, now) - pause)
+        print(f"Worked   {span(worked)} so far")
+        print(f"Leave at {clock(start + TARGET_MIN + max(pause, BREAK_MIN))}  (target {span(TARGET_MIN)})")
+
+
+def cmd_log(text):
+    v = vault()
+    p = ensure(v, dt.date.today())
+    lines = p.read_text(encoding="utf-8").split("\n")
+    h = next((i for i, l in enumerate(lines) if re.match(r"^>\s*\[!success\][+-]?\s*Done Today", l, re.I)), -1)
+    if h == -1:
+        die("no 'Done Today' callout in today's note")
+    e = h + 1
+    while e < len(lines) and lines[e].startswith(">"):
+        e += 1
+    body = [l for l in lines[h + 1:e] if "Add task successfully finished today." not in l]
+    lines[h + 1:e] = body + [f"> - {text}"]
+    p.write_text("\n".join(lines), encoding="utf-8")
+    print(f"Logged to {p.relative_to(v)}: {text}")
+
+
+# ---------------------------------------------------------------- open sessions
+def cmd_sessions():
+    """Same idea as _globals/views/open-sessions: IDE projects + terminal tools, by git root."""
+    home = str(Path.home())
+    tools = {"nvim", "vim", "hx", "claude", "opencode", "codex", "aider", "lazygit"}
+    out = subprocess.run(["ps", "-axo", "pid=,ppid=,tty=,args="], capture_output=True, text=True).stdout
+    procs = {}
+    for line in out.splitlines():
+        m = re.match(r"^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$", line)
+        if m:
+            procs[int(m[1])] = (int(m[2]), m[3], m[4])
+    app_of = lambda a: (re.search(r"/([^/]+)\.app/Contents/MacOS/", a) or [None, None])[1]
+    running = {app_of(a) for _, _, a in procs.values()} - {None}
+
+    def host(pid):
+        q, n = procs.get(procs[pid][0]), 0
+        while q and n < 30:
+            app = app_of(q[2])
+            if app:
+                return f"{app} terminal" if re.search(r"IDEA|Storm|Charm|Land|Rider|CLion", app) else app
+            q, n = procs.get(q[0]), n + 1
+        return ""
+
+    def git_root(d):
+        p = Path(d)
+        for c in [p, *p.parents]:
+            if str(c) == home:
+                break
+            if (c / ".git").exists():
+                return str(c)
+        return d
+
+    projects = {}
+    base = Path.home() / "Library/Application Support/JetBrains"
+    if base.is_dir() and "IntelliJ IDEA" in running:
+        versions = sorted((d for d in base.iterdir() if re.match(r"IntelliJIdea\d{4}\.\d+$", d.name)),
+                          key=lambda d: [int(x) for x in re.findall(r"\d+", d.name)])
+        if versions:
+            xml = (versions[-1] / "options/recentProjects.xml")
+            text = xml.read_text(encoding="utf-8") if xml.exists() else ""
+            for m in re.finditer(r'<entry key="([^"]+)">\s*<value>\s*<RecentProjectMetaInfo([^>]*)>', text):
+                if 'opened="true"' in m[2]:
+                    title = (re.search(r'frameTitle="([^"]*)"', m[2]) or [None, ""])[1].replace("&amp;", "&")
+                    d = m[1].replace("$USER_HOME$", home)
+                    projects.setdefault(git_root(d), []).append(f"IntelliJ · {title.split(' – ', 1)[-1]}")
+
+    picked = []
+    for pid, (ppid, tty, args) in procs.items():
+        b = os.path.basename(args.split(" ")[0]).lstrip("-")
+        if b not in tools or (b == "opencode" and " serve" in args):
+            continue
+        if b == "nvim" and any(pp == pid and "nvim --embed" in a for pp, _, a in procs.values()):
+            continue
+        picked.append((pid, b, tty if tty != "??" else procs.get(ppid, (0, "", ""))[1]))
+    if picked:
+        out = subprocess.run(["lsof", "-a", "-d", "cwd", "-Fpn", "-p", ",".join(str(p) for p, _, _ in picked)],
+                             capture_output=True, text=True).stdout
+        cwd, cur = {}, None
+        for l in out.splitlines():
+            if l.startswith("p"):
+                cur = int(l[1:])
+            elif l.startswith("n") and cur:
+                cwd[cur] = l[1:]
+        for pid, b, tty in picked:
+            if pid in cwd:
+                where = " · ".join(x for x in (host(pid), tty if tty and tty != "??" else "") if x)
+                projects.setdefault(git_root(cwd[pid]), []).append(f"{b}{' · ' + where if where else ''}")
+
+    if not projects:
+        print("Nothing open.")
+    for root, badges in sorted(projects.items(), key=lambda kv: -len(kv[1])):
+        print(f"{os.path.basename(root)}  ({root.replace(home, '~', 1)})")
+        for b in badges:
+            print(f"  - {b}")
+
+
+# ---------------------------------------------------------------- main
+def parse_day(arg):
+    today = dt.date.today()
+    if arg in (None, "today"):
+        return today
+    if arg == "tomorrow":
+        return today + dt.timedelta(days=1)
+    if arg == "yesterday":
+        return today - dt.timedelta(days=1)
+    if DATE_RE.match(arg):
+        return dt.date.fromisoformat(arg)
+    die(f"unknown command or date: {arg}\n\n{__doc__}")
+
+
+def main(argv):
+    args = [a for a in argv if a not in ("-e", "--edit")]
+    edit = len(args) != len(argv)
+    cmd = args[0] if args else None
+    if cmd in ("-h", "--help", "help"):
+        print(__doc__)
+    elif cmd == "in":
+        edit_today(cmd_in)
+    elif cmd == "out":
+        edit_today(cmd_out)
+    elif cmd == "pause":
+        edit_today(cmd_pause)
+    elif cmd == "status":
+        cmd_status()
+    elif cmd == "log":
+        if len(args) < 2:
+            die('usage: daily log "what you finished"')
+        cmd_log(" ".join(args[1:]))
+    elif cmd == "sessions":
+        cmd_sessions()
+    else:
+        p = ensure(vault(), parse_day(cmd))
+        print(p)
+        if edit:
+            os.execvp(os.environ.get("EDITOR", "nvim"), [os.environ.get("EDITOR", "nvim"), str(p)])
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -1,3 +1,8 @@
+// Ticked tasks in "TODOs Today" move to "Done Today" automatically (vault-wide
+// listener, installed once). Loaded from here because every daily note has
+// this block, old ones included.
+await dv.view("_globals/views/task-done");
+
 const notify = (message) => {
   try { new Notice(message); } catch { console.warn("task-rollover:", message); }
 };

@@ -21,6 +21,8 @@
 // deducted instead when they add up to more. While the day runs only the pauses
 // actually taken come off - the rest of the break may not have happened yet.
 const BREAK_MIN = 30;
+// Daily target; drives the progress bar, "leave at" and the week balance.
+const TARGET_MIN = 8 * 60;
 // How often the running figure re-ticks. Display granularity is one minute.
 const TICK_SECONDS = 60;
 
@@ -46,6 +48,27 @@ const pauseSoFar = (fm, at) => {
 const deducted = (pause) => Math.max(pause, BREAK_MIN);           // closed day: at least the minimum break
 const net = (gross, pause) => Math.max(0, gross - deducted(pause)); // never negative
 const frontmatter = () => (file ? app.metadataCache.getFileCache(file)?.frontmatter ?? {} : {});
+
+// Balance of the closed days in this note's ISO week: worked minus target.
+// Reads the other daily notes' frontmatter from the metadata cache (no I/O).
+const weekBalance = () => {
+  const name = dv.current()?.file?.name ?? "";
+  const day = window.moment(name, "YYYY-MM-DD", true);
+  if (!day.isValid()) return null;
+  const monday = day.clone().startOf("isoWeek").format("YYYY-MM-DD");
+  const sunday = day.clone().endOf("isoWeek").format("YYYY-MM-DD");
+  let balance = 0, days = 0;
+  for (const f of app.vault.getMarkdownFiles()) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.basename) || f.basename < monday || f.basename > sunday) continue;
+    const fm = app.metadataCache.getFileCache(f)?.frontmatter ?? {};
+    const a = minutes(fm.clock_in), b = minutes(fm.clock_out);
+    if (a == null || b == null) continue;
+    balance += net(elapsed(a, b), pauseTotal(fm)) - TARGET_MIN;
+    days++;
+  }
+  return days ? { balance, days } : null;
+};
+const signed = (m) => `${m < 0 ? "−" : "+"}${span(Math.abs(m))}`;
 
 // One timer per note, cleared before any redraw, so repeated draws cannot stack
 // timers up and a closed-off day leaves none behind.
@@ -142,6 +165,31 @@ function draw() {
   const end = minutes(fm.clock_out);
 
   const times = box.createEl("div", { cls: "worktime-row worktime-times" });
+  // progress towards the daily target, with pause / leave-at / week captions
+  const meter = box.createDiv({ cls: "worktime-meter" });
+  const fill = meter.createDiv({ cls: "worktime-bar" }).createDiv({ cls: "worktime-fill" });
+  const caps = meter.createDiv({ cls: "worktime-caps" });
+  const capPause = caps.createSpan({ cls: "worktime-cap" });
+  const capMain = caps.createSpan({ cls: "worktime-cap is-main" });
+  const capWeek = caps.createSpan({ cls: "worktime-cap" });
+  const updateMeter = (worked, at) => {
+    const running = start != null && end == null;
+    meter.toggleClass("is-hidden", start == null);
+    meter.toggleClass("is-over", worked >= TARGET_MIN);
+    fill.style.width = `${Math.min(100, Math.round((worked / TARGET_MIN) * 100))}%`;
+    const pause = running ? pauseSoFar(fm, at) : pauseTotal(fm);
+    capPause.setText(pause ? `Pause ${span(pause)}` : "");
+    if (worked >= TARGET_MIN) capMain.setText(`${signed(worked - TARGET_MIN)} overtime`);
+    else if (running) capMain.setText(`Leave at ${clock((start + TARGET_MIN + deducted(pause)) % 1440)}`);
+    else capMain.setText(`${span(TARGET_MIN - worked)} short`);
+    capMain.title = running
+      ? `Target ${span(TARGET_MIN)} + ${deducted(pause)} min break`
+      : `Target ${span(TARGET_MIN)}`;
+    const wk = weekBalance();
+    capWeek.setText(wk ? `Week ${signed(wk.balance)}` : "");
+    capWeek.title = wk ? `${wk.days} closed day${wk.days === 1 ? "" : "s"} this week vs. ${span(TARGET_MIN)} each` : "";
+    capWeek.toggleClass("is-neg", !!wk && wk.balance < 0);
+  };
   const chip = (cls, text, tip) =>
     times.createEl("span", { cls: `worktime-chip ${cls}`, text, attr: tip ? { title: tip } : {} });
 
@@ -152,6 +200,7 @@ function draw() {
   chip("is-in", start == null ? "In —" : `In ${clock(start)}`, "Arrival");
   if (start != null && end != null) {
     const pause = pauseTotal(fm);
+    updateMeter(net(elapsed(start, end), pause), end);
     chip("is-total", span(net(elapsed(start, end), pause)),
       `Total worked, ${deducted(pause)} min break deducted` +
       (pause ? ` (${pause} min tracked, minimum ${BREAK_MIN})` : ` (minimum ${BREAK_MIN})`));
@@ -161,6 +210,7 @@ function draw() {
       const at = nowMin();
       const pause = pauseSoFar(fm, at);
       const worked = Math.max(0, elapsed(start, at) - pause);
+      updateMeter(worked, at);
       if (paused) {
         live.textContent = `Paused · ${span(elapsed(minutes(fm.pause_start), at))}`;
         live.title = `On a pause since ${clock(minutes(fm.pause_start))} — ${span(worked)} worked so far`;
@@ -175,15 +225,9 @@ function draw() {
     dv.component.registerInterval(timer);   // also cleared when the note is closed
   } else {
     chip("is-empty", "—", "No time recorded yet");
+    updateMeter(0, nowMin());
   }
   chip("is-out", end == null ? "Out —" : `Out ${clock(end)}`, "Departure");
-
-  if (start != null && (pauseTotal(fm) > 0 || paused)) {
-    box.createEl("div", {
-      cls: "worktime-pause",
-      text: `Pause ${span(pauseTotal(fm))}${paused ? ` + running since ${clock(minutes(fm.pause_start))}` : ""}`,
-    });
-  }
 
   const actions = box.createEl("div", { cls: "worktime-row worktime-actions" });
   const action = (cls, label, handler, disabled = false) => {

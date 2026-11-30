@@ -13,19 +13,13 @@ cssclasses:
 ---
 <%*
 /* Daily notes live in month folders below 00_Dailies, named YYMM_MMM
-   (e.g. 00_Dailies/2612_Dec/2026-12-01). */
+   (e.g. 00_Dailies/2612_Dec/2026-12-01).
+   Keep in sync with bin/daily, which renders the same note outside Obsidian. */
 const DAILIES = "00_Dailies";
 const isDaily = (f) => f.path.startsWith(DAILIES + "/") && /^\d{4}-\d{2}-\d{2}$/.test(f.basename);
 const parsed = moment(tp.file.title, "YYYY-MM-DD", true);
 const day = parsed.isValid() ? parsed : moment();
 const monthFolder = (d) => `${DAILIES}/${d.clone().locale("en").format("YYMM_MMM")}`;
-// Link target for a day: the existing note wherever it lives, else its month folder,
-// so clicking an unresolved link creates the note in the right place.
-const linkFor = (d) => {
-  const name = d.format("YYYY-MM-DD");
-  const hit = app.vault.getMarkdownFiles().find(f => isDaily(f) && f.basename === name);
-  return hit ? hit.path.replace(/\.md$/, "") : `${monthFolder(d)}/${name}`;
-};
 
 // Move this note into its month folder if it was created anywhere else.
 if (parsed.isValid()) {
@@ -44,9 +38,6 @@ const prev = app.vault.getMarkdownFiles()
   .pop();
 let todosToday = "> - [ ] Add task you are tackling today.";
 let generalNotesToday = "> - [ ] Add a general task.";
-// "Yesterday" link: the previous existing note, falling back to the calendar day
-const yesterdayLink = prev ? prev.path.replace(/\.md$/, "") : linkFor(day.clone().subtract(1, "day"));
-const tomorrowLink = linkFor(day.clone().add(1, "day"));
 if (prev) {
   const lines = (await app.vault.read(prev)).split("\n");
   const start = lines.findIndex(l => /^>\s*\[!abstract\][+-]?\s*TODOs (Tomorrow|Next Day)/i.test(l));
@@ -65,12 +56,11 @@ if (prev) {
   }
 }
 -%>
+```dataviewjs
+await dv.view("_globals/views/daily-header");
+```
 
 <% tp.web.daily_quote() %>
-
-# <% tp.date.now("dddd, Do MMMM YYYY", 0, tp.file.title, "YYYY-MM-DD") %>
-
-[[<% yesterdayLink %>|← Yesterday]] · [[<% tomorrowLink %>|Tomorrow →]]
 
 > [!clock] Work Time
 > ```dataviewjs
@@ -78,6 +68,10 @@ if (prev) {
 > ```
 
 ## [[Work Dashboard|Daily Tasks Log]]
+
+```dataviewjs
+await dv.view("_globals/views/task-progress");
+```
 
 > [!todo]+ TODOs Today
 <% todosToday %>
@@ -101,6 +95,18 @@ await dv.view("_globals/views/task-rollover");
 ## Daily Notes
 
 **TODO**
+
+## Dev Activity
+
+> [!dev]+ Open now
+> ```dataviewjs
+> await dv.view("_globals/views/open-sessions");
+> ```
+
+> [!dev]- Commits & Pull Requests
+> ```dataviewjs
+> await dv.view("_globals/views/dev-activity");
+> ```
 
 ## Today's Created Notes
 

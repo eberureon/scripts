@@ -1,8 +1,9 @@
 // Dataview view behind "Work Dashboard.md" (view.css alongside styles its tables).
 //   await dv.view("Work/_Global/views/work-dashboard", { section: "<name>" })
 // Sections: hours | week | dropped | carried | done | history
-// Reads the "TODOs Today" callout of every daily note (archived month folders
-// included). Parsed once per change; the five sections share the result.
+// Reads the "TODOs Today" and "Done Today" callouts of every daily note (month
+// folders included). Ticked tasks are moved from TODOs Today into Done Today as
+// plain bullets (task-done view), so both places count as done. Parsed once per change; the five sections share the result.
 
 const DAILIES = "00_Dailies";
 const DROPPED_MAX_AGE = 30;   // days; older forgotten tasks stop nagging
@@ -22,7 +23,7 @@ async function load() {
   //   streak: consecutive open occurrences up to the last one
   //   doneOn: most recent note in which it was ticked (a task can be
   //           ticked and later re-added, so this is not "done for good")
-  const perDay = [];          // { name, open, done }
+  const perDay = [];          // { name, open, done, doneItems }
   for (const p of pages) {
     const lines = (await dv.io.load(p.file.path)).split("\n");
     const h = lines.findIndex(l => /^>\s*\[!todo\][+-]?\s*TODOs Today/i.test(l));
@@ -30,17 +31,27 @@ async function load() {
     let e = h + 1; while (e < lines.length && lines[e].startsWith(">")) e++;
     ranges.set(p.file.name, [h + 1, e]);
     let open = 0, done = 0;
-    for (const l of lines.slice(h + 1, e)) {
-      const m = l.match(/^>\s*- \[( |x|X)\]\s*(.+?)\s*$/);   // top-level tasks only
-      if (!m) continue;
-      const isDone = m[1] !== " "; isDone ? done++ : open++;
-      const t = seen.get(m[2]) ?? { text: m[2], first: p.file.name, last: p.file.name, streak: 0, openAtLast: false, doneOn: null };
+    const doneItems = [];
+    const record = (text, isDone) => {
+      isDone ? (done++, doneItems.push(text)) : open++;
+      const t = seen.get(text) ?? { text, first: p.file.name, last: p.file.name, streak: 0, openAtLast: false, doneOn: null };
       t.last = p.file.name; t.openAtLast = !isDone;
       if (isDone) { t.doneOn = p.file.name; t.streak = 0; }
       else if (++t.streak === 1) t.since = p.file.name;   // start of the current open run
-      seen.set(m[2], t);
+      seen.set(text, t);
+    };
+    for (const l of lines.slice(h + 1, e)) {
+      const m = l.match(/^>\s*- \[( |x|X)\]\s*(.+?)\s*$/);   // top-level tasks only
+      if (m) record(m[2], m[1] !== " ");
     }
-    perDay.push({ name: p.file.name, open, done });
+    // Done Today: top-level bullets (moved tasks) and ticked tasks
+    const dh = lines.findIndex(l => /^>\s*\[!success\][+-]?\s*Done Today/i.test(l));
+    if (dh !== -1)
+      for (let i = dh + 1; i < lines.length && lines[i].startsWith(">"); i++) {
+        const m = lines[i].match(/^>\s?- (?:\[[xX]\]\s*)?(?!\[ \])(.+?)\s*$/);
+        if (m) record(m[1], true);
+      }
+    perDay.push({ name: p.file.name, open, done, doneItems });
   }
   const data = { pages, ranges, seen, perDay, latest: pages.at(-1) };
   globalThis.__tasksDashboard = { stamp, data };
@@ -145,9 +156,9 @@ switch (input?.section) {
     break;
   }
   case "done": {
-    const recent = pages.filter(p => dateDiff(p.file.name, today) <= 7 && ranges.has(p.file.name)).reverse();
-    const done = dv.array(recent.flatMap(p => tasksIn(p, true).array()));
-    done.length ? dv.taskList(done, true) : dv.paragraph("Nothing ticked in the last week.");
+    const rows = perDay.filter(d => dateDiff(d.name, today) <= 7).reverse()
+      .flatMap(d => d.doneItems.map(text => [text, note(d.name)]));
+    rows.length ? dv.table(["Task", "Done on"], rows) : dv.paragraph("Nothing done in the last week.");
     break;
   }
   case "history":

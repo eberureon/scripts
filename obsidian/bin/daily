@@ -94,6 +94,7 @@ tags:
 cssclasses:
   - daily-note
 ---
+
 ```dataviewjs
 await dv.view("_globals/views/daily-header");
 ```
@@ -130,7 +131,7 @@ await dv.view("_globals/views/task-rollover");
 
 ## Daily Notes
 
-**TODO**
+
 
 ## Dev Activity
 

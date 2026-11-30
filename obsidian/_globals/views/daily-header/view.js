@@ -53,6 +53,14 @@ const relative = () => {
   return { text: diff < 0 ? `${-diff} days ago` : `in ${diff} days`, cls: "" };
 };
 
+// Live Preview moves the cursor into a code block (or its callout) when you
+// click its rendered output, which flips it to source. Keep clicks on the
+// widget to the widget; the block's own "</>" button still opens the source.
+if (!dv.container.dataset.keepRendered) {
+  dv.container.dataset.keepRendered = "1";
+  for (const type of ["mousedown", "click"])
+    dv.container.addEventListener(type, (e) => e.stopPropagation());
+}
 dv.container.querySelectorAll(".dh").forEach((e) => e.remove());
 const root = dv.el("div", "", { cls: "dh" });
 

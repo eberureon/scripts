@@ -150,6 +150,14 @@ const togglePause = async () => {
 
 // A re-render can run this into the same container again and append rather than
 // replace, so drop any earlier copy first.
+// Live Preview moves the cursor into a code block (or its callout) when you
+// click its rendered output, which flips it to source. Keep clicks on the
+// widget to the widget; the block's own "</>" button still opens the source.
+if (!dv.container.dataset.keepRendered) {
+  dv.container.dataset.keepRendered = "1";
+  for (const type of ["mousedown", "click"])
+    dv.container.addEventListener(type, (e) => e.stopPropagation());
+}
 dv.container.querySelectorAll(".worktime").forEach((e) => e.remove());
 clearTicker();
 

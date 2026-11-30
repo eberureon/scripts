@@ -3,6 +3,8 @@ week: KW-<% tp.date.now('ww',0, tp.file.title, 'YYYY-MM-DD') %>
 date: <% tp.date.now("YYYY-MM-DD") %>
 clock_in:
 clock_out:
+pause_start:
+pause_total: 0
 tags:
   - daily
   - log
@@ -10,17 +12,41 @@ cssclasses:
   - daily-note
 ---
 <%*
+/* Daily notes live in month folders below 00_Dailies, named YYMM_MMM
+   (e.g. 00_Dailies/2612_Dec/2026-12-01). */
+const DAILIES = "00_Dailies";
+const isDaily = (f) => f.path.startsWith(DAILIES + "/") && /^\d{4}-\d{2}-\d{2}$/.test(f.basename);
+const parsed = moment(tp.file.title, "YYYY-MM-DD", true);
+const day = parsed.isValid() ? parsed : moment();
+const monthFolder = (d) => `${DAILIES}/${d.clone().locale("en").format("YYMM_MMM")}`;
+// Link target for a day: the existing note wherever it lives, else its month folder,
+// so clicking an unresolved link creates the note in the right place.
+const linkFor = (d) => {
+  const name = d.format("YYYY-MM-DD");
+  const hit = app.vault.getMarkdownFiles().find(f => isDaily(f) && f.basename === name);
+  return hit ? hit.path.replace(/\.md$/, "") : `${monthFolder(d)}/${name}`;
+};
+
+// Move this note into its month folder if it was created anywhere else.
+if (parsed.isValid()) {
+  const target = monthFolder(day);
+  if (tp.file.folder(true) !== target) {
+    if (!app.vault.getAbstractFileByPath(target)) await app.vault.createFolder(target);
+    await tp.file.move(`${target}/${tp.file.title}`);
+  }
+}
+
 /* Carry over open TODOs and General TODOs from the most recent earlier daily
-   note (not necessarily yesterday - skips weekends/holidays). */
-const dailies = tp.file.folder(true);
+   note (not necessarily yesterday - skips weekends/holidays, any month folder). */
 const prev = app.vault.getMarkdownFiles()
-  .filter(f => f.path.startsWith(dailies + "/") && /^\d{4}-\d{2}-\d{2}$/.test(f.basename) && f.basename < tp.file.title)
+  .filter(f => isDaily(f) && f.basename < tp.file.title)
   .sort((a, b) => a.basename.localeCompare(b.basename))
   .pop();
 let todosToday = "> - [ ] Add task you are tackling today.";
 let generalNotesToday = "> - [ ] Add a general task.";
 // "Yesterday" link: the previous existing note, falling back to the calendar day
-const yesterday = prev ? prev.basename : tp.date.now("YYYY-MM-DD", -1, tp.file.title, "YYYY-MM-DD");
+const yesterdayLink = prev ? prev.path.replace(/\.md$/, "") : linkFor(day.clone().subtract(1, "day"));
+const tomorrowLink = linkFor(day.clone().add(1, "day"));
 if (prev) {
   const lines = (await app.vault.read(prev)).split("\n");
   const start = lines.findIndex(l => /^>\s*\[!abstract\][+-]?\s*TODOs (Tomorrow|Next Day)/i.test(l));
@@ -44,7 +70,7 @@ if (prev) {
 
 # <% tp.date.now("dddd, Do MMMM YYYY", 0, tp.file.title, "YYYY-MM-DD") %>
 
-[[00_Dailies/<% yesterday %>|⬅️ Yesterday]] | [[00_Dailies/<% tp.date.now("YYYY-MM-DD", 1, tp.file.title, "YYYY-MM-DD") %>|➡️ Tomorrow]]
+[[<% yesterdayLink %>|← Yesterday]] · [[<% tomorrowLink %>|Tomorrow →]]
 
 > [!clock] Work Time
 > ```dataviewjs
@@ -52,7 +78,6 @@ if (prev) {
 > ```
 
 ## [[Work Dashboard|Daily Tasks Log]]
----
 
 > [!todo]+ TODOs Today
 <% todosToday %>
@@ -74,12 +99,10 @@ await dv.view("_globals/views/task-rollover");
 ```
 
 ## Daily Notes
----
 
 **TODO**
 
 ## Today's Created Notes
----
 
 > [!example]- Created Today
 > ```dataview

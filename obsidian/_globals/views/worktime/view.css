@@ -1,19 +1,27 @@
-/* Work Time widget rendered by _globals/views/worktime/view.js. */
-.callout[data-callout="clock"],
-.callout[data-callout="clock"] .callout-title,
+/* Work Time widget rendered by _globals/views/worktime/view.js.
+   Minimal FCB look: neutral chips, FCB red only for the live / total figure and
+   the primary button. Uses theme neutrals, so light and dark both work. */
+.callout[data-callout="clock"] {
+  --callout-icon: lucide-clock;
+  border: none !important;
+  background: transparent !important;
+  padding: 0.4em 0 !important;
+}
+.callout[data-callout="clock"] .callout-title { display: none; }
 .callout[data-callout="clock"] .callout-content {
   background: transparent !important;
   text-align: center !important;
-  --callout-icon: lucide-clock;
 }
 
 .worktime {
+  --fcb-red: #dc052d;
+  --fcb-navy: #0066b2;
+  --wt-line: var(--background-modifier-border);
   display: flex;
   flex-direction: column;
-  gap: 0.5em;
+  gap: 0.6em;
   align-items: center;
   font-variant-numeric: tabular-nums;
-  background: transparent;
   color: var(--text-normal);
 }
 
@@ -21,77 +29,115 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.55em;
+  gap: 0.5em;
   width: 100%;
 }
-
-.worktime-times {
-  min-height: 2em;
-}
+.worktime-times { min-height: 2em; }
 
 .worktime-chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.45em;
   min-width: 7.1em;
-  height: 1.65em;
-  padding: 0.15em 0.7em;
-  border: 1px solid #59616b;
-  border-radius: 0.7em;
-  color: var(--text-normal);
+  height: 1.8em;
+  padding: 0 0.8em;
+  border: 1px solid var(--wt-line);
+  border-radius: 999px;
+  color: var(--text-muted);
   font-size: 0.78em;
+  letter-spacing: 0.01em;
 }
+.worktime-chip.is-in::before,
+.worktime-chip.is-out::before,
+.worktime-chip.is-running::before {
+  content: "";
+  width: 0.45em;
+  height: 0.45em;
+  border-radius: 50%;
+  background: currentColor;
+}
+.worktime-chip.is-in::before  { background: var(--fcb-navy); }
+.worktime-chip.is-out::before { background: var(--text-faint); }
 
-.worktime-chip.is-total,
 .worktime-chip.is-running {
-  border-color: #a72bd0;
-  background: #a72bd0;
+  border-color: color-mix(in srgb, var(--fcb-red) 55%, transparent);
+  background: color-mix(in srgb, var(--fcb-red) 8%, transparent);
+  color: var(--fcb-red);
+  font-weight: 600;
+}
+.worktime-chip.is-running::before {
+  background: var(--fcb-red);
+  animation: worktime-pulse 2s ease-in-out infinite;
+}
+.worktime-chip.is-total {
+  border-color: var(--fcb-red);
+  background: var(--fcb-red);
   color: #fff;
   font-weight: 600;
 }
+.worktime-chip.is-empty { color: var(--text-faint); }
 
-.worktime-chip.is-in {
-  border-color: #35e48d;
-  color: #35e48d;
-}
-
-.worktime-chip.is-out {
-  border-color: #ff5360;
-  color: #ff5360;
-}
-
-.worktime-chip.is-empty {
-  color: var(--text-faint);
-}
-
-.worktime-actions {
-  gap: 0.55em;
+@keyframes worktime-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
 }
 
 .worktime-btn {
   min-width: 7.1em;
-  height: 2.15em;
-  border: 1px solid #41474e;
-  border-radius: 0.35em;
+  height: 2.1em;
+  padding: 0 1em;
+  border: 1px solid var(--wt-line);
+  border-radius: var(--radius-m);
+  box-shadow: none;
+  background: transparent;
+  color: var(--text-muted);
   font-size: 0.78em;
   font-weight: 600;
   cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
-
 .worktime-btn.is-in {
-  background-color: #44e58b;
-  color: #363b41;
+  border-color: var(--fcb-red);
+  background: var(--fcb-red);
+  color: #fff;
 }
-
-.worktime-btn.is-in:hover {
-  background-color: #1dd16c;
-}
-
-.worktime-btn.is-out {
-  background-color: #ff5360;
-  color: #363b41;
-}
-
+.worktime-btn.is-in:hover { background: color-mix(in srgb, var(--fcb-red) 85%, #000); }
 .worktime-btn.is-out:hover {
-  background-color: #ff3141;
+  border-color: var(--fcb-red);
+  color: var(--fcb-red);
+}
+
+/* Pause: neutral while available, navy while a pause runs. */
+.worktime-btn.is-pause:hover:not(:disabled) {
+  border-color: var(--text-muted);
+  color: var(--text-normal);
+}
+.worktime-btn.is-resume {
+  border-color: var(--fcb-navy);
+  color: var(--fcb-navy);
+}
+.worktime-btn.is-resume:hover {
+  background: color-mix(in srgb, var(--fcb-navy) 8%, transparent);
+}
+.worktime-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.worktime-chip.is-paused {
+  border-style: dashed;
+  color: var(--text-muted);
+}
+.worktime-chip.is-paused::before {
+  content: "";
+  width: 0.45em;
+  height: 0.45em;
+  border-radius: 50%;
+  background: var(--fcb-navy);
+  animation: worktime-pulse 2s ease-in-out infinite;
+}
+.worktime-pause {
+  margin-top: -0.2em;
+  color: var(--text-faint);
+  font-size: 0.72em;
 }

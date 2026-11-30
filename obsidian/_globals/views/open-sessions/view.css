@@ -1,72 +1,283 @@
 /* Open Sessions (_globals/views/open-sessions/view.js). */
-.os {
+
+/* ---- card shell: keep identical in dev-activity/view.css -------------------- */
+.fcb-card {
   --fcb-red: #dc052d;
   --fcb-navy: #0066b2;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35em;
-  font-size: 0.88em;
+  --fcb-accent: var(--fcb-red);
+  position: relative;
+  margin: 0.5em 0 0.9em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  background:
+    radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--fcb-accent) 7%, transparent) 0%, transparent 60%),
+    var(--background-primary);
+  overflow: hidden;
+  font-size: 0.92em;
 }
 
-.os-head {
+.fcb-card.is-navy {
+  --fcb-accent: var(--fcb-navy);
+}
+
+.fcb-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 3em;
+  height: 3px;
+  background: var(--fcb-accent);
+}
+
+.fcb-card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  gap: 0.5em 0.75em;
+  padding: 0.85em 0.9em 0.75em 1.1em;
+}
+
+.fcb-card-title {
+  display: inline-flex;
+  align-items: center;
   gap: 0.5em;
+  color: var(--text-normal);
+  font-size: 0.8em;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  cursor: pointer;
+  user-select: none;
+}
+
+.fcb-card-icon {
+  display: inline-flex;
+  color: var(--fcb-accent);
+}
+
+.fcb-card-icon .svg-icon,
+.fcb-card-btn .svg-icon,
+.fcb-empty-icon .svg-icon {
+  width: 1em;
+  height: 1em;
+}
+
+.fcb-card-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em;
+}
+
+.fcb-pill {
+  padding: 0.05em 0.6em;
+  border-radius: 999px;
+  background: var(--background-modifier-hover);
   color: var(--text-muted);
   font-size: 0.78em;
-  font-weight: 600;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
 }
 
-.os-empty {
+.fcb-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.15em;
+  margin-left: auto;
+}
+
+.fcb-card-updated {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  margin-right: 0.35em;
   color: var(--text-faint);
-  font-style: italic;
+  font-size: 0.75em;
+  font-variant-numeric: tabular-nums;
 }
 
-.os-badge {
-  padding: 0.05em 0.5em;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 999px;
-  color: var(--text-muted);
-  font-size: 0.8em;
-  white-space: nowrap;
+.fcb-live {
+  width: 0.4em;
+  height: 0.4em;
+  border-radius: 50%;
+  background: var(--fcb-accent);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--fcb-accent) 50%, transparent);
+  animation: fcb-live 2.4s ease-out infinite;
 }
 
-.os-refresh {
-  height: auto;
-  padding: 0.1em 0.45em;
+@keyframes fcb-live {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--fcb-accent) 45%, transparent);
+  }
+
+  70%,
+  100% {
+    box-shadow: 0 0 0 0.45em transparent;
+  }
+}
+
+.fcb-card-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9em;
+  height: 1.9em;
+  padding: 0;
   border: none;
+  border-radius: var(--radius-s);
   box-shadow: none;
   background: transparent;
   color: var(--text-faint);
   cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
 }
 
-.os-refresh:hover {
-  color: var(--fcb-red);
+.fcb-card-btn:hover:not(:disabled) {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
 }
 
-.os-project {
+.fcb-card-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.fcb-card-chevron .svg-icon {
+  transition: transform 0.25s ease;
+}
+
+.fcb-card.is-collapsed .fcb-card-chevron .svg-icon {
+  transform: rotate(-90deg);
+}
+
+/* collapse: animate the row height from content to 0 */
+.fcb-card-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+
+.fcb-card.is-collapsed .fcb-card-body {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.fcb-card-inner {
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 1.1em 1em;
+}
+
+.fcb-card.is-collapsed .fcb-card-inner {
+  padding-bottom: 0;
+}
+
+.fcb-skel {
+  height: 2.6em;
+  margin-top: 0.5em;
+  border-radius: var(--radius-m);
+  background: linear-gradient(90deg,
+      var(--background-modifier-hover) 25%,
+      color-mix(in srgb, var(--background-modifier-hover) 40%, transparent) 50%,
+      var(--background-modifier-hover) 75%);
+  background-size: 200% 100%;
+  animation: fcb-shimmer 1.3s linear infinite;
+}
+
+.fcb-skel:first-child {
+  margin-top: 0;
+}
+
+@keyframes fcb-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.fcb-empty {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0.4em 0.6em;
-  padding: 0.45em 0.7em;
+  gap: 0.6em;
+  padding: 0.55em 0;
+  color: var(--text-faint);
+}
+
+.fcb-empty-icon {
+  display: inline-flex;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .fcb-live,
+  .fcb-skel {
+    animation: none;
+  }
+
+  .fcb-card-body,
+  .fcb-card-chevron .svg-icon {
+    transition: none;
+  }
+}
+
+/* ---- project tiles ------------------------------------------------------------ */
+.os-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.6em;
+}
+
+.os-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+  min-width: 0;
+  padding: 0.7em 0.8em 0.75em;
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m);
-  transition: border-color 0.15s;
+  background: color-mix(in srgb, var(--background-secondary) 55%, transparent);
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
-.os-project:hover {
-  border-color: color-mix(in srgb, var(--fcb-red) 40%, transparent);
+.os-tile::before {
+  content: "";
+  position: absolute;
+  inset: 0.7em auto 0.7em 0;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--fcb-red);
+  opacity: 0.35;
+  transition: opacity 0.18s ease;
+}
+
+.os-tile.has-ide::before {
+  background: var(--fcb-navy);
+}
+
+.os-tile:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--fcb-red) 30%, var(--background-modifier-border));
+  box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.35);
+}
+
+.os-tile:hover::before {
+  opacity: 1;
+}
+
+.os-tile-top {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
 }
 
 .os-name {
-  margin-right: auto;
+  overflow: hidden;
   color: var(--text-normal);
-  font-weight: 600;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -74,51 +285,86 @@
   color: var(--fcb-red);
 }
 
-.os-badges {
+.os-tile-count {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 0.75em;
+  font-variant-numeric: tabular-nums;
+}
+
+.os-path {
+  overflow: hidden;
+  color: var(--text-faint);
+  font-family: var(--font-monospace);
+  font-size: 0.72em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.os-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35em;
+  gap: 0.3em;
+  margin-top: 0.15em;
 }
 
-.os-badge {
+.os-chip {
+  --chip: var(--text-muted);
   display: inline-flex;
   align-items: center;
-  gap: 0.3em;
+  gap: 0.35em;
+  max-width: 100%;
+  padding: 0.12em 0.55em 0.12em 0.45em;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--chip) 10%, transparent);
+  color: var(--text-muted);
+  font-size: 0.82em;
+  white-space: nowrap;
+  transition: background-color 0.15s, color 0.15s;
 }
 
-.os-badge .svg-icon {
+.os-chip.is-ide {
+  --chip: var(--fcb-navy);
+}
+
+.os-chip.is-ai {
+  --chip: var(--fcb-red);
+}
+
+.os-chip-icon {
+  display: inline-flex;
+  color: var(--chip);
+}
+
+.os-chip-icon .svg-icon {
   width: 0.95em;
   height: 0.95em;
 }
 
-.os-badge.is-ide {
-  border-color: color-mix(in srgb, var(--fcb-navy) 45%, transparent);
-}
-
-.os-badge.is-ai {
-  border-color: color-mix(in srgb, var(--fcb-red) 45%, transparent);
-}
-
-.os-badge.is-ai .svg-icon {
-  color: var(--fcb-red);
-}
-
-.os-badge.is-ide .svg-icon {
-  color: var(--fcb-navy);
-}
-
-.os-foot {
-  color: var(--text-faint);
-  font-size: 0.75em;
-  text-align: right;
-}
-
-.os-badge.is-link {
-  cursor: pointer;
-  transition: border-color 0.15s, color 0.15s;
-}
-
-.os-badge.is-link:hover {
-  border-color: var(--fcb-red);
+.os-chip-label {
   color: var(--text-normal);
+  font-weight: 550;
+}
+
+.os-chip-detail {
+  overflow: hidden;
+  color: var(--text-faint);
+  text-overflow: ellipsis;
+}
+
+.os-chip.is-link {
+  cursor: pointer;
+}
+
+.os-chip.is-link:hover {
+  background: color-mix(in srgb, var(--chip) 20%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .os-tile,
+  .os-tile:hover {
+    transition: none;
+    transform: none;
+  }
 }

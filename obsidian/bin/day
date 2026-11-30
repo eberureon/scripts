@@ -5,12 +5,12 @@ Notes live in $OBSIDIAN_VAULT/00_Dailies/YYMM_MMM/YYYY-MM-DD.md, the same layout
 the Templater template (_templates/daily-note-template.md) uses. Keep the two in
 sync: the note body below mirrors the template's rendered output.
 
-  daily [today|tomorrow|yesterday|YYYY-MM-DD] [-e]   create if missing, print path (-e: open in $EDITOR)
-  daily in | out | pause                             clock in (-5 min) / out (+5 min) / toggle a pause
-  daily status                                       times, pause, worked, leave-at
-  daily todo [-g|--general] "text"                   add an open task to "TODOs Today" (-g: "General TODOs")
-  daily log "text"                                   add a bullet to "Done Today"
-  daily sessions                                     open IDE projects and terminal sessions
+  day   [today|tomorrow|yesterday|YYYY-MM-DD] [-e]   create if missing, print path (-e: open in $EDITOR)
+  day   start | end | pause                          clock in (-5 min) / out (+5 min) / toggle a pause
+  day   status                                       times, pause, worked, leave-at
+  day   todo [-g|--general] "text"                   add an open task to "TODOs Today" (-g: "General TODOs")
+  day   log "text"                                   add a bullet to "Done Today"
+  day   sessions                                     open IDE projects and terminal sessions
 """
 import datetime as dt
 import os
@@ -27,7 +27,7 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def die(msg, code=1):
-    print(f"daily: {msg}", file=sys.stderr)
+    print(f"day: {msg}", file=sys.stderr)
     sys.exit(code)
 
 
@@ -271,7 +271,7 @@ def cmd_out(fm):
 
 def cmd_pause(fm):
     if minutes(fm_get(fm, "clock_in")) is None or fm_get(fm, "clock_out"):
-        die("pause is only available between clock in and clock out")
+        die("pause is only available between day start and day end")
     now = now_min()
     ps = minutes(fm_get(fm, "pause_start"))
     if ps is None:
@@ -289,7 +289,7 @@ def cmd_status():
     v = vault()
     p = note_path(v, dt.date.today())
     if not p.exists():
-        print("No note for today yet - run `daily`.")
+        print("No note for today yet - run `day`.")
         return
     fm, _ = split_fm(p.read_text(encoding="utf-8"))
     start, end = minutes(fm_get(fm, "clock_in")), minutes(fm_get(fm, "clock_out"))
@@ -455,9 +455,9 @@ def main(argv):
     cmd = args[0] if args else None
     if cmd in ("-h", "--help", "help"):
         print(__doc__)
-    elif cmd == "in":
+    elif cmd == "start":
         edit_today(cmd_in)
-    elif cmd == "out":
+    elif cmd == "end":
         edit_today(cmd_out)
     elif cmd == "pause":
         edit_today(cmd_pause)
@@ -466,11 +466,11 @@ def main(argv):
     elif cmd == "todo":
         rest = [a for a in args[1:] if a not in ("-g", "--general")]
         if not rest:
-            die('usage: daily todo [-g|--general] "what to do"')
+            die('usage: day todo [-g|--general] "what to do"')
         cmd_todo(" ".join(rest), general=len(rest) != len(args) - 1)
     elif cmd == "log":
         if len(args) < 2:
-            die('usage: daily log "what you finished"')
+            die('usage: day log "what you finished"')
         cmd_log(" ".join(args[1:]))
     elif cmd == "sessions":
         cmd_sessions()

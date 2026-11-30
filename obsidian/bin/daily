@@ -8,6 +8,7 @@ sync: the note body below mirrors the template's rendered output.
   daily [today|tomorrow|yesterday|YYYY-MM-DD] [-e]   create if missing, print path (-e: open in $EDITOR)
   daily in | out | pause                             clock in (-5 min) / out (+5 min) / toggle a pause
   daily status                                       times, pause, worked, leave-at
+  daily todo [-g|--general] "text"                   add an open task to "TODOs Today" (-g: "General TODOs")
   daily log "text"                                   add a bullet to "Done Today"
   daily sessions                                     open IDE projects and terminal sessions
 """
@@ -135,7 +136,7 @@ await dv.view("_globals/views/task-rollover");
 
 ## Dev Activity
 
-> [!dev]+ Open now
+> [!dev]+ Open Sessions
 > ```dataviewjs
 > await dv.view("_globals/views/open-sessions");
 > ```
@@ -311,20 +312,38 @@ def cmd_status():
         print(f"Leave at {clock(start + TARGET_MIN + max(pause, BREAK_MIN))}  (target {span(TARGET_MIN)})")
 
 
-def cmd_log(text):
+def append_to_callout(header_re, placeholder_re, line, name):
+    """Append `line` to the end of a callout in today's note, dropping its placeholder."""
     v = vault()
     p = ensure(v, dt.date.today())
     lines = p.read_text(encoding="utf-8").split("\n")
-    h = next((i for i, l in enumerate(lines) if re.match(r"^>\s*\[!success\][+-]?\s*Done Today", l, re.I)), -1)
+    h = next((i for i, l in enumerate(lines) if re.match(header_re, l, re.I)), -1)
     if h == -1:
-        die("no 'Done Today' callout in today's note")
+        die(f"no '{name}' callout in today's note")
     e = h + 1
     while e < len(lines) and lines[e].startswith(">"):
         e += 1
-    body = [l for l in lines[h + 1:e] if "Add task successfully finished today." not in l]
-    lines[h + 1:e] = body + [f"> - {text}"]
+    body = [l for l in lines[h + 1:e] if not re.match(placeholder_re, l)]
+    lines[h + 1:e] = body + [line]
     p.write_text("\n".join(lines), encoding="utf-8")
-    print(f"Logged to {p.relative_to(v)}: {text}")
+    return p.relative_to(v)
+
+
+def cmd_log(text):
+    where = append_to_callout(r"^>\s*\[!success\][+-]?\s*Done Today", r"^>\s*Add task successfully finished today\.?\s*$",
+                              f"> - {text}", "Done Today")
+    print(f"Logged to {where}: {text}")
+
+
+def cmd_todo(text, general=False):
+    if general:   # "General TODOs" only - not "General TODOs Next Day"
+        header, placeholder, name = (r"^>\s*\[!note\][+-]?\s*General TODOs\s*$",
+                                     r"^>\s*- \[ \]\s*(Add a general task\.?)?\s*$", "General TODOs")
+    else:
+        header, placeholder, name = (r"^>\s*\[!todo\][+-]?\s*TODOs Today",
+                                     r"^>\s*- \[ \]\s*(Add task you are tackling today\.?)?\s*$", "TODOs Today")
+    where = append_to_callout(header, placeholder, f"> - [ ] {text}", name)
+    print(f"Added to {name} in {where}: {text}")
 
 
 # ---------------------------------------------------------------- open sessions
@@ -431,6 +450,11 @@ def main(argv):
         edit_today(cmd_pause)
     elif cmd == "status":
         cmd_status()
+    elif cmd == "todo":
+        rest = [a for a in args[1:] if a not in ("-g", "--general")]
+        if not rest:
+            die('usage: daily todo [-g|--general] "what to do"')
+        cmd_todo(" ".join(rest), general=len(rest) != len(args) - 1)
     elif cmd == "log":
         if len(args) < 2:
             die('usage: daily log "what you finished"')

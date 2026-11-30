@@ -5,8 +5,10 @@
 // macOS desktop only; live data, so it only scans on today's note (other notes
 // say so instead of showing stale sessions). Read-only: one `ps`, one `lsof`
 // and the IDEs' recentProjects.xml. Refreshes every minute and on the ↻ button.
-// Nothing found? The footer's tooltip shows what the scan saw (also logged to
-// the dev console as "open-sessions:").
+// Nothing found? The empty state and the "updated" tooltip show what the scan
+// saw (also logged to the dev console as "open-sessions:").
+// Cost: Dataview re-renders this block every few seconds while you type, so a
+// scan result is shared between renders for CACHE_MS; collapsed cards don't scan.
 
 const TOOLS = {   // process name -> how it is shown
   nvim: { label: "nvim", icon: "terminal-square", cls: "is-editor" },
@@ -24,6 +26,7 @@ const IDES = {
   GoLand: "GoLand", Rider: "Rider", CLion: "CLion", PhpStorm: "PhpStorm", DataGrip: "DataGrip", RustRover: "RustRover",
 };
 const REFRESH_SECONDS = 60;
+const CACHE_MS = 15e3;
 
 const node = (() => {
   try { return { cp: require("child_process"), fs: require("fs"), path: require("path"), os: require("os") }; }
@@ -46,7 +49,7 @@ if (!dv.container.dataset.keepRendered) {
   for (const type of ["mousedown", "click"])
     dv.container.addEventListener(type, (e) => e.stopPropagation());
 }
-dv.container.querySelectorAll(".os").forEach((e) => e.remove());
+dv.container.querySelectorAll(".fcb-card, .os").forEach((e) => e.remove());
 
 // Obsidian started from the Dock gets a minimal PATH, so call the tools by
 // their absolute paths. lsof exits 1 when one pid has gone away - keep its output.
@@ -234,56 +237,119 @@ async function focus(target, fallbackPath) {
 const primary = (pr) =>
   (pr.badges.find((b) => b.target && IDE_APP.test(b.target.app)) ?? pr.badges.find((b) => b.target))?.target;
 
-function render(box, projects) {
-  box.empty();
-  const head = box.createDiv({ cls: "os-head" });
+// ---- card shell (same markup/CSS as dev-activity) -------------------------------
+const icon = (el, name, fallback = "") => {
+  if (setIcon) try { setIcon(el, name); return el; } catch {}
+  el.setText(fallback);
+  return el;
+};
+function makeCard({ key, title, iconName, tone, defaultOpen }) {
+  const store = `fcb-card:${key}`;
+  let open = defaultOpen;
+  try { const v = localStorage.getItem(store); if (v != null) open = v === "1"; } catch {}
+  const root = dv.el("div", "", { cls: `fcb-card is-${tone}${open ? "" : " is-collapsed"}` });
+  const head = root.createDiv({ cls: "fcb-card-head" });
+  const titleEl = head.createDiv({ cls: "fcb-card-title" });
+  icon(titleEl.createSpan({ cls: "fcb-card-icon" }), iconName);
+  titleEl.createSpan({ text: title });
+  const pills = head.createDiv({ cls: "fcb-card-pills" });
+  const extra = head.createDiv({ cls: "fcb-card-extra" });   // e.g. tabs
+  const actions = head.createDiv({ cls: "fcb-card-actions" });
+  const updated = actions.createSpan({ cls: "fcb-card-updated" });
+  const refreshBtn = icon(actions.createEl("button", { cls: "fcb-card-btn", attr: { "aria-label": "Refresh", title: "Refresh" } }), "refresh-cw", "↻");
+  const toggle = icon(actions.createEl("button", { cls: "fcb-card-btn fcb-card-chevron", attr: { "aria-label": "Collapse", title: "Collapse / expand" } }), "chevron-down", "▾");
+  const inner = root.createDiv({ cls: "fcb-card-body" }).createDiv({ cls: "fcb-card-inner" });
+  const listeners = [];
+  const setOpen = (v) => {
+    open = v;
+    root.toggleClass("is-collapsed", !open);
+    try { localStorage.setItem(store, open ? "1" : "0"); } catch {}
+    listeners.forEach((fn) => fn(open));
+  };
+  toggle.addEventListener("click", () => setOpen(!open));
+  titleEl.addEventListener("click", () => setOpen(!open));
+  return {
+    root, inner, extra, refreshBtn,
+    isOpen: () => open,
+    onToggle: (fn) => listeners.push(fn),
+    setPills: (list) => { pills.empty(); for (const t of list) pills.createSpan({ cls: "fcb-pill", text: t }); },
+    setUpdated: (text, tip = "") => { updated.empty(); updated.createSpan({ cls: "fcb-live" }); updated.createSpan({ text }); updated.title = tip; },
+    skeleton: (n = 3) => { inner.empty(); for (let i = 0; i < n; i++) inner.createDiv({ cls: "fcb-skel" }); },
+    empty: (iconName, text) => {
+      inner.empty();
+      const e = inner.createDiv({ cls: "fcb-empty" });
+      icon(e.createSpan({ cls: "fcb-empty-icon" }), iconName);
+      e.createSpan({ text });
+    },
+  };
+}
+
+// ---- render ---------------------------------------------------------------------
+const card = makeCard({ key: "open-sessions", title: "Open Sessions", iconName: "layout-grid", tone: "red", defaultOpen: true });
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+function render(projects, info) {
   const sessions = projects.reduce((n, p) => n + p.badges.length, 0);
-  head.createSpan({ text: `${projects.length} project${projects.length === 1 ? "" : "s"} · ${sessions} session${sessions === 1 ? "" : "s"}` });
-  const btn = head.createEl("button", { cls: "os-refresh", text: "↻", attr: { title: "Refresh" } });
-  btn.addEventListener("click", () => refresh(box));
-  if (!projects.length) box.createDiv({ cls: "os-empty", text: `No sessions found (${diag.join(" · ")}).` });
+  card.setPills([plural(projects.length, "project"), plural(sessions, "session")]);
+  card.setUpdated(moment(info.ts).format("HH:mm"), info.diag.join("\n"));
+  if (!projects.length) return card.empty("moon", `No open sessions — ${info.diag.slice(0, 3).join(" · ")}`);
+  card.inner.empty();
+  const grid = card.inner.createDiv({ cls: "os-grid" });
   for (const pr of projects) {
-    const row = box.createDiv({ cls: "os-project" });
-    const nameEl = row.createSpan({ cls: "os-name", text: node.path.basename(pr.root) || pr.root, attr: { title: tilde(pr.root) } });
     const main = primary(pr);
-    nameEl.title = `${tilde(pr.root)}\nClick: open in ${main?.app ?? "Finder"}`;
+    const tile = grid.createDiv({ cls: `os-tile${pr.badges.some((b) => b.cls === "is-ide") ? " has-ide" : ""}` });
+    const top = tile.createDiv({ cls: "os-tile-top" });
+    const nameEl = top.createSpan({ cls: "os-name", text: node.path.basename(pr.root) || pr.root });
+    nameEl.title = `Open in ${main?.app ?? "Finder"}`;
     nameEl.addEventListener("click", () => focus(main, pr.root));
-    const badges = row.createDiv({ cls: "os-badges" });
+    top.createSpan({ cls: "os-tile-count", text: String(pr.badges.length) });
+    tile.createDiv({ cls: "os-path", text: tilde(pr.root), attr: { title: pr.root } });
+    const chips = tile.createDiv({ cls: "os-chips" });
     for (const b of pr.badges) {
-      const el = badges.createSpan({
-        cls: `os-badge ${b.cls}`,
+      const chip = chips.createSpan({
+        cls: `os-chip ${b.cls}${b.target ? " is-link" : ""}`,
         attr: { title: [b.label, b.detail, b.where].filter(Boolean).join(" — ") + (b.target ? `\nClick: go to ${b.target.app}` : "") },
       });
-      if (b.target) {
-        el.addClass("is-link");
-        el.addEventListener("click", () => focus(b.target, pr.root));
-      }
-      if (setIcon) try { setIcon(el.createSpan(), b.icon); } catch {}
-      el.createSpan({ text: b.detail ? `${b.label} · ${b.detail}` : b.where ? `${b.label} · ${b.where.split(" · ").pop()}` : b.label });
+      icon(chip.createSpan({ cls: "os-chip-icon" }), b.icon);
+      chip.createSpan({ cls: "os-chip-label", text: b.label });
+      const detail = b.detail || (b.where ? b.where.split(" · ").pop() : "");
+      if (detail) chip.createSpan({ cls: "os-chip-detail", text: detail });
+      if (b.target) chip.addEventListener("click", () => focus(b.target, pr.root));
     }
   }
-  box.createDiv({ cls: "os-foot", text: `updated ${moment().format("HH:mm")}`, attr: { title: diag.join("\n") } });
 }
 
-async function refresh(box) {
-  try { render(box, await collect()); }
-  catch (e) {
+// One scan shared by every render within CACHE_MS (Dataview re-runs this block a
+// lot); `force` (↻ button, minute timer) bypasses it.
+async function refresh(force = false) {
+  if (!card.isOpen()) return;
+  const cached = globalThis.__openSessions;
+  if (!force && cached && Date.now() - cached.ts < CACHE_MS) return render(cached.projects, cached);
+  if (!cached) card.skeleton(3);
+  try {
+    if (!globalThis.__openSessionsScan)
+      globalThis.__openSessionsScan = collect()
+        .then((projects) => (globalThis.__openSessions = { ts: Date.now(), projects, diag: [...diag] }))
+        .finally(() => { globalThis.__openSessionsScan = null; });
+    const res = await globalThis.__openSessionsScan;
+    render(res.projects, res);
+  } catch (e) {
     console.error("open-sessions:", e);
-    box.empty();
-    box.createDiv({ cls: "os-empty", text: `Open Sessions failed: ${e.message ?? e}` });
+    card.empty("alert-triangle", `Open Sessions failed: ${e.message ?? e}`);
   }
 }
 
-const box = dv.el("div", "", { cls: "os" });
 if (!isToday) {
-  box.createDiv({ cls: "os-empty", text: "Live sessions are shown on today's note only." });
+  card.setPills([]);
+  card.empty("history", "Live sessions are shown on today's note only.");
+  card.refreshBtn.disabled = true;
 } else if (!node || typeof process === "undefined" || process.platform !== "darwin") {
-  box.createDiv({ cls: "os-empty", text: "Open Sessions: macOS desktop only." });
+  card.empty("monitor-off", "Open Sessions needs the macOS desktop app.");
+  card.refreshBtn.disabled = true;
 } else {
-  box.createDiv({ cls: "os-empty", text: "Scanning…" });
-  {
-    await refresh(box);
-    const timer = window.setInterval(() => { if (box.isConnected) refresh(box); }, REFRESH_SECONDS * 1000);
-    dv.component.registerInterval(timer);
-  }
+  card.refreshBtn.addEventListener("click", () => refresh(true));
+  card.onToggle((open) => { if (open) refresh(); });
+  await refresh();
+  const timer = window.setInterval(() => { if (card.root.isConnected) refresh(true); }, REFRESH_SECONDS * 1000);
+  dv.component.registerInterval(timer);
 }

@@ -1,62 +1,443 @@
-/* Dev Activity (_globals/views/dev-activity/view.js). */
-.dva {
+/* Commits & Pull Requests (_globals/views/dev-activity/view.js). */
+
+/* ---- card shell: keep identical in open-sessions/view.css -------------------- */
+.fcb-card {
   --fcb-red: #dc052d;
   --fcb-navy: #0066b2;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35em;
-  font-size: 0.88em;
+  --fcb-accent: var(--fcb-red);
+  position: relative;
+  margin: 0.5em 0 0.9em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  background:
+    radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--fcb-accent) 7%, transparent) 0%, transparent 60%),
+    var(--background-primary);
+  overflow: hidden;
+  font-size: 0.94em;
 }
-.dva-head {
+
+.fcb-card.is-navy {
+  --fcb-accent: var(--fcb-navy);
+}
+
+.fcb-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 3em;
+  height: 3px;
+  background: var(--fcb-accent);
+}
+
+.fcb-card-head {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em 0.75em;
+  padding: 0.85em 0.9em 0.75em 1.1em;
+}
+
+.fcb-card-title {
+  display: inline-flex;
   align-items: center;
   gap: 0.5em;
-  margin-top: 0.5em;
-  color: var(--text-muted);
-  font-size: 0.78em;
-  font-weight: 600;
-  letter-spacing: 0.07em;
+  color: var(--text-normal);
+  font-size: 0.8em;
+  font-weight: 700;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
+  cursor: pointer;
+  user-select: none;
 }
-.dva-head:first-child { margin-top: 0; }
-.dva-count {
-  padding: 0 0.5em;
+
+.fcb-card-icon {
+  display: inline-flex;
+  color: var(--fcb-accent);
+}
+
+.fcb-card-icon .svg-icon,
+.fcb-card-btn .svg-icon,
+.fcb-empty-icon .svg-icon {
+  width: 1em;
+  height: 1em;
+}
+
+.fcb-card-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em;
+}
+
+.fcb-pill {
+  padding: 0.05em 0.6em;
   border-radius: 999px;
   background: var(--background-modifier-hover);
   color: var(--text-muted);
-  letter-spacing: 0;
+  font-size: 0.78em;
+  font-variant-numeric: tabular-nums;
 }
-.dva-empty { color: var(--text-faint); font-style: italic; }
-.dva-list { display: flex; flex-direction: column; gap: 0.5em; }
-.dva-repo-name {
+
+.fcb-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.15em;
+  margin-left: auto;
+}
+
+.fcb-card-updated {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  margin-right: 0.35em;
+  color: var(--text-faint);
+  font-size: 0.75em;
+  font-variant-numeric: tabular-nums;
+}
+
+.fcb-live {
+  width: 0.4em;
+  height: 0.4em;
+  border-radius: 50%;
+  background: var(--fcb-accent);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--fcb-accent) 50%, transparent);
+  animation: fcb-live 2.4s ease-out infinite;
+}
+
+@keyframes fcb-live {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--fcb-accent) 45%, transparent);
+  }
+
+  70%,
+  100% {
+    box-shadow: 0 0 0 0.45em transparent;
+  }
+}
+
+.fcb-card-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9em;
+  height: 1.9em;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-s);
+  box-shadow: none;
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.fcb-card-btn:hover:not(:disabled) {
+  background: var(--background-modifier-hover);
   color: var(--text-normal);
-  font-weight: 600;
 }
-.dva-commit, .dva-pr {
+
+.fcb-card-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.fcb-card-chevron .svg-icon {
+  transition: transform 0.25s ease;
+}
+
+.fcb-card.is-collapsed .fcb-card-chevron .svg-icon {
+  transform: rotate(-90deg);
+}
+
+/* collapse: animate the row height from content to 0 */
+.fcb-card-body {
   display: grid;
-  grid-template-columns: auto auto 1fr;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+
+.fcb-card.is-collapsed .fcb-card-body {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.fcb-card-inner {
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 1.1em 1em;
+}
+
+.fcb-card.is-collapsed .fcb-card-inner {
+  padding-bottom: 0;
+}
+
+.fcb-skel {
+  height: 2.6em;
+  margin-top: 0.5em;
+  border-radius: var(--radius-m);
+  background: linear-gradient(90deg,
+      var(--background-modifier-hover) 25%,
+      color-mix(in srgb, var(--background-modifier-hover) 40%, transparent) 50%,
+      var(--background-modifier-hover) 75%);
+  background-size: 200% 100%;
+  animation: fcb-shimmer 1.3s linear infinite;
+}
+
+.fcb-skel:first-child {
+  margin-top: 0;
+}
+
+@keyframes fcb-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.fcb-empty {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.55em 0;
+  color: var(--text-faint);
+}
+
+.fcb-empty-icon {
+  display: inline-flex;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .fcb-live,
+  .fcb-skel {
+    animation: none;
+  }
+
+  .fcb-card-body,
+  .fcb-card-chevron .svg-icon {
+    transition: none;
+  }
+}
+
+/* ---- tabs (segmented control in the card header) ----------------------------- */
+.dva-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--background-modifier-hover);
+}
+
+.dva-tabs:empty {
+  display: none;
+}
+
+.dva-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  height: auto;
+  padding: 0.2em 0.7em;
+  border: none;
+  border-radius: 999px;
+  box-shadow: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.78em;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.dva-tab:hover {
+  color: var(--text-normal);
+}
+
+.dva-tab.is-active {
+  background: var(--background-primary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  color: var(--text-normal);
+}
+
+.dva-tab-n {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.dva-tab.is-active .dva-tab-n {
+  color: var(--fcb-accent);
+}
+
+/* ---- commits, grouped by project ---------------------------------------------- */
+.dva-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85em;
+}
+
+.dva-group-head {
+  display: flex;
   align-items: baseline;
   gap: 0.6em;
-  padding: 0.12em 0 0.12em 0.7em;
-  border-left: 2px solid var(--background-modifier-border);
+  margin-bottom: 0.15em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--background-modifier-border);
 }
-.dva-pr { grid-template-columns: auto 1fr auto auto; border-left-color: color-mix(in srgb, var(--fcb-navy) 50%, transparent); }
-.dva-commit:hover { border-left-color: var(--fcb-red); }
-.dva-time { color: var(--text-faint); font-size: 0.85em; font-variant-numeric: tabular-nums; }
+
+.dva-group-name {
+  color: var(--text-normal);
+  font-weight: 650;
+}
+
+.dva-group-n {
+  padding: 0 0.5em;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fcb-accent) 10%, transparent);
+  color: var(--text-muted);
+  font-size: 0.75em;
+  font-variant-numeric: tabular-nums;
+}
+
+.dva-group-span {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 0.75em;
+  font-variant-numeric: tabular-nums;
+}
+
+.dva-timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.dva-timeline::before {
+  content: "";
+  position: absolute;
+  top: 0.9em;
+  bottom: 0.9em;
+  left: 0.3em;
+  width: 1px;
+  background: var(--background-modifier-border);
+}
+
+.dva-row {
+  display: grid;
+  grid-template-columns: 0.6em 3em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75em;
+  padding: 0.32em 0.4em 0.32em 0;
+  border-radius: var(--radius-s);
+  transition: background-color 0.15s;
+}
+
+.dva-row:hover {
+  background: var(--background-modifier-hover);
+}
+
+.dva-dot {
+  position: relative;
+  width: 0.6em;
+  height: 0.6em;
+  border: 2px solid var(--fcb-accent);
+  border-radius: 50%;
+  background: var(--background-primary);
+}
+
+.dva-row:first-child .dva-dot {
+  background: var(--fcb-accent);
+}
+
+.dva-time {
+  color: var(--text-faint);
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+}
+
+.dva-subject {
+  overflow: hidden;
+  color: var(--text-normal);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dva-repo {
+  padding: 0.05em 0.55em;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fcb-accent) 10%, transparent);
+  color: var(--text-muted);
+  font-size: 0.75em;
+  white-space: nowrap;
+}
+
 .dva-hash {
   color: var(--text-faint);
   font-family: var(--font-monospace);
-  font-size: 0.82em;
+  font-size: 0.75em;
 }
-.dva-subject { color: var(--text-normal); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dva-repo-chip {
-  padding: 0.05em 0.5em;
+
+.dva-more {
+  height: auto;
+  margin: 0.3em 0 0 1.35em;
+  padding: 0.15em 0.65em;
   border: 1px solid var(--background-modifier-border);
   border-radius: 999px;
+  box-shadow: none;
+  background: transparent;
   color: var(--text-muted);
-  font-size: 0.8em;
+  font-size: 0.78em;
+  cursor: pointer;
+}
+
+.dva-more:hover {
+  border-color: var(--fcb-accent);
+  color: var(--text-normal);
+}
+
+/* ---- pull requests ------------------------------------------------------------- */
+.dva-prs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+}
+
+.dva-pr {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.7em;
+  padding: 0.4em 0.45em;
+  border-radius: var(--radius-s);
+  transition: background-color 0.15s;
+}
+
+.dva-pr:hover {
+  background: var(--background-modifier-hover);
+}
+
+.dva-pr-title {
+  overflow: hidden;
+  color: var(--text-normal);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dva-pr-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dva-draft { color: var(--text-faint); font-size: 0.8em; }
 
+.dva-draft {
+  padding: 0 0.45em;
+  border: 1px dashed var(--background-modifier-border);
+  border-radius: 999px;
+  color: var(--text-faint);
+  font-size: 0.72em;
+}
+
+@media (max-width: 520px) {
+  .dva-row {
+    grid-template-columns: 0.6em 3em minmax(0, 1fr);
+  }
+
+  .dva-row .dva-hash,
+  .dva-group-span {
+    display: none;
+  }
+}

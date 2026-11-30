@@ -126,15 +126,13 @@ await dv.view("_globals/views/task-rollover");
 
 ## Dev Activity
 
-> [!dev]+ Open Sessions
-> ```dataviewjs
-> await dv.view("_globals/views/open-sessions");
-> ```
+```dataviewjs
+await dv.view("_globals/views/open-sessions");
+```
 
-> [!dev]- Commits & Pull Requests
-> ```dataviewjs
-> await dv.view("_globals/views/dev-activity");
-> ```
+```dataviewjs
+await dv.view("_globals/views/dev-activity");
+```
 
 ## Today's Created Notes
 

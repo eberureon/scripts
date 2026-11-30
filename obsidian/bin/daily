@@ -136,15 +136,13 @@ await dv.view("_globals/views/task-rollover");
 
 ## Dev Activity
 
-> [!dev]+ Open Sessions
-> ```dataviewjs
-> await dv.view("_globals/views/open-sessions");
-> ```
+```dataviewjs
+await dv.view("_globals/views/open-sessions");
+```
 
-> [!dev]- Commits & Pull Requests
-> ```dataviewjs
-> await dv.view("_globals/views/dev-activity");
-> ```
+```dataviewjs
+await dv.view("_globals/views/dev-activity");
+```
 
 ## Today's Created Notes
 
@@ -312,6 +310,19 @@ def cmd_status():
         print(f"Leave at {clock(start + TARGET_MIN + max(pause, BREAK_MIN))}  (target {span(TARGET_MIN)})")
 
 
+def clean_text(text):
+    """Text from the command line goes into the note as one line of markdown.
+    Newlines could start a ```dataviewjs block and `$= ...` is a Dataview inline
+    JS query - both would run code when the note renders - so callers (scripts,
+    AI agents) only ever get a plain single line."""
+    text = re.sub(r"[\r\n]+", " ", text).strip()
+    if re.search(r"`\s*\$=", text):
+        die("refusing text with a Dataview inline JS query (`$= ...`)")
+    if not text:
+        die("empty text")
+    return text
+
+
 def append_to_callout(header_re, placeholder_re, line, name):
     """Append `line` to the end of a callout in today's note, dropping its placeholder."""
     v = vault()
@@ -330,12 +341,14 @@ def append_to_callout(header_re, placeholder_re, line, name):
 
 
 def cmd_log(text):
+    text = clean_text(text)
     where = append_to_callout(r"^>\s*\[!success\][+-]?\s*Done Today", r"^>\s*Add task successfully finished today\.?\s*$",
                               f"> - {text}", "Done Today")
     print(f"Logged to {where}: {text}")
 
 
 def cmd_todo(text, general=False):
+    text = clean_text(text)
     if general:   # "General TODOs" only - not "General TODOs Next Day"
         header, placeholder, name = (r"^>\s*\[!note\][+-]?\s*General TODOs\s*$",
                                      r"^>\s*- \[ \]\s*(Add a general task\.?)?\s*$", "General TODOs")

@@ -102,7 +102,6 @@
 .daily-note .callout[data-callout="abstract"] { --callout-color: var(--fcb-navy-rgb); --callout-icon: lucide-calendar-arrow-up; }
 .daily-note .callout[data-callout="note"]     { --callout-color: 120, 128, 138; --callout-icon: lucide-list; }
 .daily-note .callout[data-callout="example"]  { --callout-color: 160, 166, 174; --callout-icon: lucide-file-clock; }
-.daily-note .callout[data-callout="dev"]      { --callout-color: var(--fcb-navy-rgb); --callout-icon: lucide-git-commit-horizontal; }
 /* widget hosts: no card chrome around the header and the work-time widget */
 .daily-note .callout[data-callout="clock"] { box-shadow: none; transform: none; }
 

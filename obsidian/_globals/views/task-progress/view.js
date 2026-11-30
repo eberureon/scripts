@@ -28,6 +28,14 @@ for (const re of [TODO, DONE]) {
   }
 }
 
+// Live Preview moves the cursor into a code block (or its callout) when you
+// click its rendered output, which flips it to source. Keep clicks on the
+// widget to the widget; the block's own "</>" button still opens the source.
+if (!dv.container.dataset.keepRendered) {
+  dv.container.dataset.keepRendered = "1";
+  for (const type of ["mousedown", "click"])
+    dv.container.addEventListener(type, (e) => e.stopPropagation());
+}
 dv.container.querySelectorAll(".tp").forEach((e) => e.remove());
 const ratio = total ? done / total : 0;
 const box = dv.el("div", "", { cls: `tp${total && done === total ? " is-complete" : ""}` });

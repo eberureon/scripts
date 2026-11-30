@@ -32,6 +32,14 @@ const moment = window.moment;
 const name = dv.current()?.file?.name ?? "";
 const isToday = !moment(name, "YYYY-MM-DD", true).isValid() || moment(name, "YYYY-MM-DD").isSame(moment(), "day");
 
+// Live Preview moves the cursor into a code block (or its callout) when you
+// click its rendered output, which flips it to source. Keep clicks on the
+// widget to the widget; the block's own "</>" button still opens the source.
+if (!dv.container.dataset.keepRendered) {
+  dv.container.dataset.keepRendered = "1";
+  for (const type of ["mousedown", "click"])
+    dv.container.addEventListener(type, (e) => e.stopPropagation());
+}
 dv.container.querySelectorAll(".os").forEach((e) => e.remove());
 
 const run = (cmd, args) => new Promise((resolve) => {

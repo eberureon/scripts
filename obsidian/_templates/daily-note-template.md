@@ -122,7 +122,7 @@ await dv.view("_globals/views/task-rollover");
 
 ## Daily Notes
 
-<% tp.file.cursor(1) %>
+- 
 
 ## Dev Activity
 

@@ -29,6 +29,16 @@ const openDay = async (d, evt) => {
   await app.workspace.openLinkText(`${folder}/${key(d)}`, current?.path ?? "", newLeaf);
 };
 
+const WEEKLIES = "01_Weeklies";
+const openWeek = async (d, evt) => {
+  const newLeaf = !!(evt && (evt.metaKey || evt.ctrlKey));
+  const path = `${WEEKLIES}/${d.format("GGGG-[W]WW")}`;
+  const hit = app.vault.getAbstractFileByPath(`${path}.md`);
+  if (hit) return app.workspace.getLeaf(newLeaf).openFile(hit);
+  if (!app.vault.getAbstractFileByPath(WEEKLIES)) await app.vault.createFolder(WEEKLIES);
+  await app.workspace.openLinkText(path, current?.path ?? "", newLeaf);
+};
+
 // previous existing note (skips weekends/holidays), else the previous weekday
 const prevDay = () => {
   const before = [...files.keys()].filter((k) => k < key(day)).sort().pop();
@@ -69,7 +79,16 @@ const left = root.createDiv({ cls: "dh-main" });
 left.createDiv({ cls: "dh-weekday", text: day.format("dddd") });
 left.createDiv({ cls: "dh-date", text: day.format("D. MMMM YYYY") });
 const meta = left.createDiv({ cls: "dh-meta" });
-meta.createSpan({ cls: "dh-chip", text: `KW ${day.format("WW")}` });
+// KW chip opens this week's overview note (01_Weeklies/GGGG-[W]WW), creating it
+// if needed - the weekly-note folder template fills it in.
+const week = meta.createEl("a", {
+  cls: "dh-chip dh-link dh-week-link",
+  attr: { title: `Week overview ${day.format("GGGG-[W]WW")}`, "aria-label": "Open week overview" },
+});
+const weekIcon = week.createSpan({ cls: "dh-chip-icon" });
+try { (window.setIcon ?? require("obsidian").setIcon)(weekIcon, "calendar-range"); } catch { weekIcon.remove(); }
+week.createSpan({ text: `KW ${day.format("WW")}` });
+week.addEventListener("click", (e) => openWeek(day, e));
 const rel = relative();
 meta.createSpan({ cls: `dh-chip ${rel.cls}`, text: rel.text });
 if (!day.isSame(today, "day")) {

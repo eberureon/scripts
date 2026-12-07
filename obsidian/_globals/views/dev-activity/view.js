@@ -1,19 +1,13 @@
 // Dev Activity: your git commits on the note's date across all local repos,
-// plus open pull requests (review requested / yours) via the GitHub CLI.
+// plus open Bitbucket pull requests (review requested / yours).
 //   await dv.view("_globals/views/dev-activity")
-// Desktop only (needs child_process). Read-only: runs `git` and `gh` directly
+// Desktop only (needs child_process). Read-only: runs `git` directly
 // (argument arrays, no shell). Results are cached in memory: past days for the
 // session, today for 10 min - Dataview re-renders hit the cache, not git.
 
-const REPO_ROOTS = ["~/Documents/workspace"];   // scanned for git repos
-const DEPTH = 3;                                // how deep below a root to look
-const CACHE_MS = 10 * 60e3;
-const SKIP = new Set(["node_modules", "target", "build", "dist", "vendor", "Library"]);
-
-const node = (() => {
-  try { return { cp: require("child_process"), fs: require("fs"), path: require("path"), os: require("os") }; }
-  catch { return null; }
-})();
+// git / Bitbucket access and their caches live in dev-git, shared with week-overview
+await dv.view("_globals/views/dev-git");
+const git = globalThis.devGit;
 const setIcon = window.setIcon ?? (() => { try { return require("obsidian").setIcon; } catch { return null; } })();
 const moment = window.moment;
 
@@ -32,87 +26,18 @@ const day = moment(name, "YYYY-MM-DD", true).isValid() ? moment(name, "YYYY-MM-D
 const isToday = day.isSame(moment(), "day");
 const dayKey = day.format("YYYY-MM-DD");   // always a clean YYYY-MM-DD
 
-const run = (cmd, args, opts = {}) => new Promise((resolve) => {
-  const env = { ...process.env, PATH: `${process.env.PATH ?? ""}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin` };
-  node.cp.execFile(cmd, args, { timeout: 15000, maxBuffer: 8e6, env, ...opts },
-    (err, out) => resolve({ ok: !err, out: String(out ?? "") }));
-});
+const nextKey = day.clone().add(1, "day").format("YYYY-MM-DD");
+const commits = () => git.commits(dayKey, nextKey);
 
-const findRepos = () => {
-  const { fs, path, os } = node;
-  const found = [];
-  const walk = (dir, depth) => {
-    let entries;
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    if (entries.some((e) => e.name === ".git")) { found.push(dir); return; }
-    if (depth >= DEPTH) return;
-    for (const e of entries)
-      if (e.isDirectory() && !e.name.startsWith(".") && !SKIP.has(e.name)) walk(path.join(dir, e.name), depth + 1);
-  };
-  for (const root of REPO_ROOTS) walk(root.replace(/^~(?=\/|$)/, os.homedir()), 0);
-  return found;
-};
-
-async function commits() {
-  const cache = (globalThis.__devActivity ??= {});
-  const hit = cache[dayKey];
-  if (hit && (!isToday || Date.now() - hit.ts < CACHE_MS)) return hit;
-
-  const repos = (globalThis.__devRepos && Date.now() - globalThis.__devRepos.ts < CACHE_MS)
-    ? globalThis.__devRepos.list
-    : (globalThis.__devRepos = { ts: Date.now(), list: findRepos() }).list;
-  // Skip repos with no git activity since that day began: a commit always
-  // touches .git/logs/HEAD (fetches touch FETCH_HEAD), so an older mtime means
-  // nothing to find - a stat instead of a process. Most repos drop out here.
-  const dayStart = day.valueOf();
-  const touched = (repo) => ["logs/HEAD", "FETCH_HEAD"].some((f) => {
-    try { return node.fs.statSync(node.path.join(repo, ".git", f)).mtimeMs >= dayStart; } catch { return false; }
-  });
-  // each repo's own user.email (work and private identities): read from
-  // .git/config without spawning git, falling back to the global one
-  const globalEmail = (globalThis.__devGlobalEmail ??= (await run("git", ["config", "--global", "user.email"])).out.trim());
-  const emailOf = (repo) => {
-    try {
-      const cfg = node.fs.readFileSync(node.path.join(repo, ".git", "config"), "utf8");
-      const user = cfg.match(/\[user\]([^[]*)/i)?.[1] ?? "";
-      return user.match(/^\s*email\s*=\s*(.+?)\s*$/im)?.[1] ?? globalEmail;
-    } catch { return globalEmail; }
-  };
-  const next = day.clone().add(1, "day").format("YYYY-MM-DD");
-  const list = [];
-  const queue = repos.filter(touched);
-  const worker = async () => {
-    while (queue.length) {
-      const repo = queue.shift();
-      const email = emailOf(repo);
-      if (!email) continue;
-      const { out } = await run("git", ["log", "--all", "--no-merges", `--author=${email}`,
-        `--since=${dayKey} 00:00`, `--until=${next} 00:00`, "--date=format:%H:%M",
-        "--pretty=format:%h%x09%ad%x09%s"], { cwd: repo });
-      for (const l of out.split("\n").filter(Boolean)) {
-        const [hash, time, ...subject] = l.split("\t");
-        list.push({ repo, repoName: node.path.basename(repo), hash, time, subject: subject.join("\t") });
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: 6 }, worker));
-  list.sort((a, b) => b.time.localeCompare(a.time));
-  return (cache[dayKey] = { ts: Date.now(), list, repoCount: repos.length });
-}
-
+// Bitbucket PRs (cached in dev-git). Without a token, or if Bitbucket fails,
+// the Reviews / My PRs tabs stay hidden and only commits show.
 async function pulls() {
-  const hit = globalThis.__devPulls;
-  if (hit && Date.now() - hit.ts < CACHE_MS) return hit.data;
-  const q = async (flag) => {
-    const { ok, out } = await run("gh", ["search", "prs", flag, "--state=open", "--limit", "15",
-      "--json", "title,url,repository,updatedAt,isDraft"]);
-    if (!ok) return null;
-    try { return JSON.parse(out); } catch { return null; }
-  };
-  const [review, mine] = await Promise.all([q("--review-requested=@me"), q("--author=@me")]);
-  const data = review == null && mine == null ? null : { review: review ?? [], mine: mine ?? [] };
-  globalThis.__devPulls = { ts: Date.now(), data };
-  return data;
+  const [review, mine] = await Promise.all([git.bb.toReview(), git.bb.authored({ states: ["OPEN"] })]);
+  if (review.error && mine.error) {
+    if (review.error !== "no-token") console.warn("dev-activity: Bitbucket", review.error);
+    return null;
+  }
+  return { review: review.list ?? [], mine: mine.list ?? [] };
 }
 
 // ---- card shell (same markup/CSS as open-sessions) -------------------------------
@@ -169,7 +94,7 @@ tabsEl.addClass("dva-tabs");
 const TAB_KEY = "fcb-card:dev-activity:tab";
 let tab = "commits";
 try { tab = localStorage.getItem(TAB_KEY) || "commits"; } catch {}
-const safeUrl = (u) => (/^https:\/\/github\.com\//.test(u ?? "") ? u : null);
+const safeUrl = (u) => (/^https:\/\/bitbucket\.org\//.test(u ?? "") ? u : null);
 
 // Commits grouped by project (repo), newest project first; each group is its
 // own small timeline showing PER_REPO commits with a per-group "show more".
@@ -221,14 +146,13 @@ function renderPulls(items, emptyText) {
   const listEl = card.inner.createDiv({ cls: "dva-prs" });
   for (const p of items) {
     const row = listEl.createDiv({ cls: "dva-pr" });
-    row.createSpan({ cls: "dva-repo", text: p.repository?.name ?? p.repository?.nameWithOwner ?? "" });
+    row.createSpan({ cls: "dva-repo", text: p.repo });
     const url = safeUrl(p.url);
     const title = url
       ? row.createEl("a", { cls: "external-link dva-pr-title", text: p.title, href: url, attr: { target: "_blank", rel: "noopener" } })
       : row.createSpan({ cls: "dva-pr-title", text: p.title });
     title.title = p.title;
-    if (p.isDraft) row.createSpan({ cls: "dva-draft", text: "draft" });
-    row.createSpan({ cls: "dva-time", text: moment(p.updatedAt).fromNow(true) });
+    row.createSpan({ cls: "dva-time", text: moment(p.updated).fromNow(true) });
   }
 }
 
@@ -239,7 +163,7 @@ function renderAll(data, prs) {
 
   const repos = new Set(data.list.map((c) => c.repoName)).size;
   card.setPills([`${data.list.length} commit${data.list.length === 1 ? "" : "s"}`, `${repos} repo${repos === 1 ? "" : "s"}`]);
-  card.setUpdated(moment(data.ts).format("HH:mm"), `${data.repoCount} repositories scanned under ${REPO_ROOTS.join(", ")}`);
+  card.setUpdated(moment(data.ts).format("HH:mm"), `${data.repoCount} repositories scanned under ${git.REPO_ROOTS.join(", ")}`);
 
   tabsEl.empty();
   if (tabs.length > 1)
@@ -261,10 +185,10 @@ function renderAll(data, prs) {
 
 async function load(force = false) {
   if (force) {
-    if (globalThis.__devActivity) delete globalThis.__devActivity[dayKey];
-    globalThis.__devPulls = null;
+    git.forget(dayKey, nextKey);
+    git.bb.forget();
   }
-  if (!globalThis.__devActivity?.[dayKey]) card.skeleton(3);
+  if (!globalThis.__devCommits?.[`${dayKey}..${nextKey}`]) card.skeleton(3);   // no flicker on cached redraws
   try {
     const [data, prs] = await Promise.all([commits(), isToday ? pulls() : Promise.resolve(null)]);
     renderAll(data, prs);
@@ -274,7 +198,7 @@ async function load(force = false) {
   }
 }
 
-if (!node) {
+if (!git.available) {
   card.empty("monitor-off", "Dev Activity needs the desktop app.");
   card.refreshBtn.disabled = true;
 } else {

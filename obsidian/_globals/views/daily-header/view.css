@@ -57,6 +57,9 @@
 }
 .dh-link { cursor: pointer; text-decoration: none; }
 .dh-link:hover { border-color: var(--fcb-red); color: var(--fcb-red); }
+.dh-week-link { display: inline-flex; align-items: center; gap: 0.3em; }
+.dh-chip-icon { display: inline-flex; }
+.dh-chip-icon svg { width: 1em; height: 1em; }
 
 .dh-side {
   display: flex;

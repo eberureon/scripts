@@ -1,19 +1,19 @@
-/* FCB daily note — minimal, discreet.
+/* Daily note — minimal, discreet.
    Applies to notes with `cssclasses: daily-note` (and the Work Dashboard).
    Install: copy/symlink into <vault>/.obsidian/snippets/ and enable it under
    Settings → Appearance → CSS snippets.
-   Neutrals come from the theme, so light and dark both work; FCB red is the one
-   accent, FCB navy a quiet secondary. */
+   Neutrals come from the theme, so light and dark both work; --ui-primary is the one
+   accent, --ui-secondary a quiet second colour. */
 
 .daily-note,
 .work-dashboard {
-  --fcb-red: #dc052d;
-  --fcb-red-rgb: 220, 5, 45;
-  --fcb-navy: #0066b2;
-  --fcb-navy-rgb: 0, 102, 178;
-  --fcb-line: var(--background-modifier-border);
-  --fcb-tint-red: color-mix(in srgb, var(--fcb-red) 7%, transparent);
-  --fcb-tint-navy: color-mix(in srgb, var(--fcb-navy) 7%, transparent);
+  --ui-primary: #dc052d;
+  --ui-primary-rgb: 220, 5, 45;
+  --ui-secondary: #0066b2;
+  --ui-secondary-rgb: 0, 102, 178;
+  --ui-line: var(--background-modifier-border);
+  --ui-tint-primary: color-mix(in srgb, var(--ui-primary) 7%, transparent);
+  --ui-tint-secondary: color-mix(in srgb, var(--ui-secondary) 7%, transparent);
 }
 
 /* ---------- Headings ---------- */
@@ -29,14 +29,14 @@
   height: 3px;
   margin-top: 0.35em;
   border-radius: 2px;
-  background: var(--fcb-red);
+  background: var(--ui-primary);
 }
 
 .daily-note .markdown-rendered h2,
 .daily-note .HyperMD-header-2 {
   margin-top: 2em;
   padding-bottom: 0.35em;
-  border-bottom: 1px solid var(--fcb-line);
+  border-bottom: 1px solid var(--ui-line);
   font-size: 0.8em;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -48,7 +48,7 @@
   color: inherit;
   text-decoration: none;
 }
-.daily-note .markdown-rendered h2 a:hover { color: var(--fcb-red); }
+.daily-note .markdown-rendered h2 a:hover { color: var(--ui-primary); }
 
 /* ---------- Prev / next navigation (paragraph right after the H1) ---------- */
 .daily-note .el-h1 + .el-p {
@@ -57,22 +57,22 @@
 }
 .daily-note .el-h1 + .el-p a.internal-link {
   padding: 0.15em 0.65em;
-  border: 1px solid var(--fcb-line);
+  border: 1px solid var(--ui-line);
   border-radius: 999px;
   color: var(--text-muted);
   text-decoration: none;
   transition: color 0.15s, border-color 0.15s;
 }
 .daily-note .el-h1 + .el-p a.internal-link:hover {
-  border-color: var(--fcb-red);
-  color: var(--fcb-red);
+  border-color: var(--ui-primary);
+  color: var(--ui-primary);
 }
 
 /* ---------- Callouts: one calm look, the left edge carries the meaning ---------- */
 .daily-note .callout {
   --callout-padding: 0.75em 1.05em;
   background: var(--background-primary);
-  border: 1px solid var(--fcb-line);
+  border: 1px solid var(--ui-line);
   border-left: 3px solid rgb(var(--callout-color));
   border-radius: var(--radius-m);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 2px 8px -4px rgba(0, 0, 0, 0.08);
@@ -97,9 +97,9 @@
 .daily-note .callout-icon .svg-icon { width: 0.95em; height: 0.95em; }
 .daily-note .callout-content { color: var(--text-normal); }
 
-.daily-note .callout[data-callout="todo"]     { --callout-color: var(--fcb-red-rgb);  background: var(--fcb-tint-red); }
+.daily-note .callout[data-callout="todo"]     { --callout-color: var(--ui-primary-rgb);  background: var(--ui-tint-primary); }
 .daily-note .callout[data-callout="success"]  { --callout-color: 120, 128, 138; --callout-icon: lucide-check; }
-.daily-note .callout[data-callout="abstract"] { --callout-color: var(--fcb-navy-rgb); --callout-icon: lucide-calendar-arrow-up; }
+.daily-note .callout[data-callout="abstract"] { --callout-color: var(--ui-secondary-rgb); --callout-icon: lucide-calendar-arrow-up; }
 .daily-note .callout[data-callout="note"]     { --callout-color: 120, 128, 138; --callout-icon: lucide-list; }
 .daily-note .callout[data-callout="example"]  { --callout-color: 160, 166, 174; --callout-icon: lucide-file-clock; }
 /* widget hosts: no card chrome around the header and the work-time widget */
@@ -109,7 +109,7 @@
 .daily-note .callout[data-callout="quote"] {
   --callout-color: 160, 166, 174;
   border: none;
-  border-left: 2px solid var(--fcb-line);
+  border-left: 2px solid var(--ui-line);
   border-radius: 0;
   font-style: italic;
   font-size: 0.92em;
@@ -125,11 +125,11 @@
 }
 .daily-note input[type="checkbox"] { transition: background-color 0.15s, border-color 0.15s; }
 .daily-note input[type="checkbox"]:checked {
-  background-color: var(--fcb-red);
-  border-color: var(--fcb-red);
-  animation: fcb-tick 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+  background-color: var(--ui-primary);
+  border-color: var(--ui-primary);
+  animation: ui-tick 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-@keyframes fcb-tick {
+@keyframes ui-tick {
   0% { transform: scale(0.75); }
   100% { transform: scale(1); }
 }
@@ -147,7 +147,7 @@
 }
 .daily-note .dataview.table-view-table th {
   border: none;
-  border-bottom: 1px solid var(--fcb-line);
+  border-bottom: 1px solid var(--ui-line);
   font-size: 0.8em;
   font-weight: 600;
   letter-spacing: 0.05em;
@@ -157,7 +157,7 @@
 }
 .daily-note .dataview.table-view-table td {
   border: none;
-  border-bottom: 1px solid color-mix(in srgb, var(--fcb-line) 60%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-line) 60%, transparent);
 }
 .daily-note .dataview.table-view-table tbody tr:hover td {
   background: var(--background-modifier-hover);

@@ -1,6 +1,6 @@
 /* Task progress ring (_globals/views/task-progress/view.js). */
 .tp {
-  --fcb-red: #dc052d;
+  --ui-primary: #dc052d;
   display: flex;
   align-items: center;
   gap: 0.7em;
@@ -14,7 +14,7 @@
 }
 .tp-arc {
   fill: none;
-  stroke: var(--fcb-red);
+  stroke: var(--ui-primary);
   stroke-width: 3;
   stroke-linecap: round;
   transition: stroke-dashoffset 0.6s cubic-bezier(0.22, 1, 0.36, 1);
@@ -27,5 +27,5 @@
   font-variant-numeric: tabular-nums;
 }
 .tp-sub { color: var(--text-faint); font-size: 0.72em; }
-.tp.is-complete .tp-sub { color: var(--fcb-red); }
+.tp.is-complete .tp-sub { color: var(--ui-primary); }
 @media (prefers-reduced-motion: reduce) { .tp-arc { transition: none; } }

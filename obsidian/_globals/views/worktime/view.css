@@ -1,5 +1,5 @@
 /* Work Time widget rendered by _globals/views/worktime/view.js.
-   Minimal FCB look: neutral chips, FCB red only for the live / total figure and
+   Minimal look: neutral chips, the primary accent only for the live / total figure and
    the primary button. Uses theme neutrals, so light and dark both work. */
 .callout[data-callout="clock"] {
   --callout-icon: lucide-clock;
@@ -14,8 +14,8 @@
 }
 
 .worktime {
-  --fcb-red: #dc052d;
-  --fcb-navy: #0066b2;
+  --ui-primary: #dc052d;
+  --ui-secondary: #0066b2;
   --wt-line: var(--background-modifier-border);
   display: flex;
   flex-direction: column;
@@ -57,22 +57,22 @@
   border-radius: 50%;
   background: currentColor;
 }
-.worktime-chip.is-in::before  { background: var(--fcb-navy); }
+.worktime-chip.is-in::before  { background: var(--ui-secondary); }
 .worktime-chip.is-out::before { background: var(--text-faint); }
 
 .worktime-chip.is-running {
-  border-color: color-mix(in srgb, var(--fcb-red) 55%, transparent);
-  background: color-mix(in srgb, var(--fcb-red) 8%, transparent);
-  color: var(--fcb-red);
+  border-color: color-mix(in srgb, var(--ui-primary) 55%, transparent);
+  background: color-mix(in srgb, var(--ui-primary) 8%, transparent);
+  color: var(--ui-primary);
   font-weight: 600;
 }
 .worktime-chip.is-running::before {
-  background: var(--fcb-red);
+  background: var(--ui-primary);
   animation: worktime-pulse 2s ease-in-out infinite;
 }
 .worktime-chip.is-total {
-  border-color: var(--fcb-red);
-  background: var(--fcb-red);
+  border-color: var(--ui-primary);
+  background: var(--ui-primary);
   color: #fff;
   font-weight: 600;
 }
@@ -107,26 +107,26 @@
   background: #1dd16c;
 }
 .worktime-btn.is-out {
-  border-color: var(--fcb-red);
-  background: var(--fcb-red);
+  border-color: var(--ui-primary);
+  background: var(--ui-primary);
   color: #fff;
 }
 .worktime-btn.is-out:hover {
-  border-color: color-mix(in srgb, var(--fcb-red) 85%, #000);
-  background: color-mix(in srgb, var(--fcb-red) 85%, #000);
+  border-color: color-mix(in srgb, var(--ui-primary) 85%, #000);
+  background: color-mix(in srgb, var(--ui-primary) 85%, #000);
 }
 
-/* Pause: neutral while available, navy while a pause runs. */
+/* Pause: neutral while available, secondary accent while a pause runs. */
 .worktime-btn.is-pause:hover:not(:disabled) {
   border-color: var(--text-muted);
   color: var(--text-normal);
 }
 .worktime-btn.is-resume {
-  border-color: var(--fcb-navy);
-  color: var(--fcb-navy);
+  border-color: var(--ui-secondary);
+  color: var(--ui-secondary);
 }
 .worktime-btn.is-resume:hover {
-  background: color-mix(in srgb, var(--fcb-navy) 8%, transparent);
+  background: color-mix(in srgb, var(--ui-secondary) 8%, transparent);
 }
 .worktime-btn:disabled {
   opacity: 0.4;
@@ -141,7 +141,7 @@
   width: 0.45em;
   height: 0.45em;
   border-radius: 50%;
-  background: var(--fcb-navy);
+  background: var(--ui-secondary);
   animation: worktime-pulse 2s ease-in-out infinite;
 }
 
@@ -162,10 +162,10 @@
 .worktime-fill {
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--fcb-red) 55%, transparent), var(--fcb-red));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ui-primary) 55%, transparent), var(--ui-primary));
   transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.worktime-meter.is-over .worktime-fill { background: var(--fcb-red); }
+.worktime-meter.is-over .worktime-fill { background: var(--ui-primary); }
 .worktime-caps {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -176,7 +176,7 @@
 .worktime-cap:first-child { text-align: left; }
 .worktime-cap:last-child { text-align: right; }
 .worktime-cap.is-main { color: var(--text-muted); font-weight: 600; }
-.worktime-meter.is-over .worktime-cap.is-main { color: var(--fcb-red); }
+.worktime-meter.is-over .worktime-cap.is-main { color: var(--ui-primary); }
 .worktime-cap.is-neg { color: var(--text-muted); }
 @media (prefers-reduced-motion: reduce) {
   .worktime-fill { transition: none; }

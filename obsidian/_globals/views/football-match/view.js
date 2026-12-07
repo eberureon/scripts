@@ -1,22 +1,34 @@
-// FC Bayern match chip: the live match, the last result (for 24 h) or the next
-// fixture, from OpenLigaDB (free, no API key).
-//   await dv.view("_globals/views/fcb-match", { slot })   // slot: optional element
+// Football match chip: the live match, the last result (for 24 h) or the next
+// fixture of one team, from OpenLigaDB (free, no API key).
+//   await dv.view("_globals/views/football-match", { slot })   // slot: optional element
+// The team is configured per vault, not in this repo: <vault>/.obsidian/football-match.json
+//   { "team": "<OpenLigaDB team search term>", "teamId": 123, "short": "ABC" }
+// `team` goes into the API URL, `teamId` identifies "our" side, `short` is its label.
+// Without that file the chip renders nothing. Settings can also be passed as input.
 // Renders from the localStorage cache straight away and refreshes in the
 // background, so the note never waits on the network. Offline it shows the
 // cached match, or nothing.
 
-const URL = "https://api.openligadb.de/getmatchesbyteam/Bayern/1/2";
-const CACHE_KEY = "fcb-match-cache";
+const CONFIG_FILE = `${app.vault.configDir}/football-match.json`;
 const TTL = 60 * 60e3;           // normal refresh
 const TTL_MATCHDAY = 5 * 60e3;   // around a kickoff
-const FCB_TEAM_ID = 40;
 const moment = window.moment;
 
+async function loadConfig() {
+  if (input?.team) return input;
+  try { return JSON.parse(await app.vault.adapter.read(CONFIG_FILE)); } catch { return null; }
+}
+const cfg = await loadConfig();
 const slot = input?.slot ?? dv.el("div", "");
-const isFcb = (t) => t?.teamId === FCB_TEAM_ID || /Bayern München/i.test(t?.teamName ?? "");
+if (!cfg?.team) return;
+
+const URL = `https://api.openligadb.de/getmatchesbyteam/${encodeURIComponent(cfg.team)}/1/2`;
+const CACHE_KEY = `football-match-cache:${cfg.team}`;
+const isOurs = (t) => (cfg.teamId != null && t?.teamId === cfg.teamId) ||
+  (cfg.teamId == null && (t?.teamName ?? "").toLowerCase().includes(cfg.team.toLowerCase()));
 const competition = (m) => ({ bl1: "BL", ucl: "UCL", dfb: "Pokal" }[m.leagueShortcut] ?? (m.leagueShortcut ?? "").toUpperCase());
 const kickoff = (m) => new Date(m.matchDateTimeUTC).getTime();
-const short = (t) => (isFcb(t) ? "FCB" : t.shortName || t.teamName);
+const short = (t) => (isOurs(t) && cfg.short ? cfg.short : t.shortName || t.teamName);
 
 const readCache = () => { try { return JSON.parse(localStorage.getItem(CACHE_KEY)); } catch { return null; } };
 const writeCache = (data) => { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data })); } catch {} };
@@ -61,27 +73,27 @@ function render(matches) {
   const when = moment(m.matchDateTimeUTC);
   const tip = `${m.leagueName} · ${when.format("ddd D. MMM, HH:mm")}` +
     (m.location?.locationCity ? ` · ${m.location.locationCity}` : "");
-  const chip = slot.createDiv({ cls: `fcbm fcbm-${kind}`, attr: { title: tip } });
-  chip.createSpan({ cls: "fcbm-dot" });
+  const chip = slot.createDiv({ cls: `fm fm-${kind}`, attr: { title: tip } });
+  chip.createSpan({ cls: "fm-dot" });
 
   if (kind === "next") {
-    const home = isFcb(m.team1);
+    const home = isOurs(m.team1);
     const opp = home ? m.team2 : m.team1;
     const soon = when.diff(moment(), "days") < 6;
-    chip.createSpan({ cls: "fcbm-label", text: home ? "vs" : "@" });
-    chip.createSpan({ cls: "fcbm-team", text: short(opp) });
-    chip.createSpan({ cls: "fcbm-sep", text: "·" });
+    chip.createSpan({ cls: "fm-label", text: home ? "vs" : "@" });
+    chip.createSpan({ cls: "fm-team", text: short(opp) });
+    chip.createSpan({ cls: "fm-sep", text: "·" });
     chip.createSpan({ text: when.format(soon ? "ddd HH:mm" : "D. MMM HH:mm") });
   } else {
     const [a, b] = score(m);
-    const fcbGoals = isFcb(m.team1) ? a : b, oppGoals = isFcb(m.team1) ? b : a;
-    chip.addClass(fcbGoals > oppGoals ? "is-win" : fcbGoals < oppGoals ? "is-loss" : "is-draw");
-    if (kind === "live") chip.createSpan({ cls: "fcbm-livetag", text: "Live" });
-    chip.createSpan({ cls: "fcbm-team", text: short(m.team1) });
-    chip.createSpan({ cls: "fcbm-score", text: `${a} : ${b}` });
-    chip.createSpan({ cls: "fcbm-team", text: short(m.team2) });
+    const ourGoals = isOurs(m.team1) ? a : b, oppGoals = isOurs(m.team1) ? b : a;
+    chip.addClass(ourGoals > oppGoals ? "is-win" : ourGoals < oppGoals ? "is-loss" : "is-draw");
+    if (kind === "live") chip.createSpan({ cls: "fm-livetag", text: "Live" });
+    chip.createSpan({ cls: "fm-team", text: short(m.team1) });
+    chip.createSpan({ cls: "fm-score", text: `${a} : ${b}` });
+    chip.createSpan({ cls: "fm-team", text: short(m.team2) });
   }
-  chip.createSpan({ cls: "fcbm-comp", text: competition(m) });
+  chip.createSpan({ cls: "fm-comp", text: competition(m) });
 }
 
 const cached = readCache();
@@ -89,9 +101,9 @@ if (cached?.data) render(cached.data);
 
 const matchday = (cached?.data ?? []).some((m) => Math.abs(kickoff(m) - Date.now()) < 4 * 3600e3);
 const stale = !cached || Date.now() - cached.ts > (matchday ? TTL_MATCHDAY : TTL);
-if (stale && !globalThis.__fcbMatchFetch) {
-  globalThis.__fcbMatchFetch = getJson(URL)
+if (stale && !globalThis.__footballMatchFetch) {
+  globalThis.__footballMatchFetch = getJson(URL)
     .then((data) => { if (Array.isArray(data)) { writeCache(data); if (slot.isConnected) render(data); } })
-    .catch((e) => console.warn("fcb-match:", e))
-    .finally(() => { globalThis.__fcbMatchFetch = null; });
+    .catch((e) => console.warn("football-match:", e))
+    .finally(() => { globalThis.__footballMatchFetch = null; });
 }

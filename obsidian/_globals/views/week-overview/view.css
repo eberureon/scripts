@@ -1,9 +1,9 @@
 /* Weekly overview (_globals/views/week-overview/view.js). */
 .wo {
-  --wo-red: var(--fcb-red, #dc052d);
-  --wo-navy: var(--fcb-navy, #0066b2);
+  --wo-primary: var(--ui-primary, #dc052d);
+  --wo-secondary: var(--ui-secondary, #0066b2);
   --wo-pos: var(--color-green);
-  --wo-neg: var(--wo-red);
+  --wo-neg: var(--wo-primary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -19,7 +19,7 @@
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-l);
   background:
-    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--wo-red) 9%, transparent) 0%, transparent 55%),
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--wo-primary) 9%, transparent) 0%, transparent 55%),
     var(--background-primary);
   position: relative;
   overflow: hidden;
@@ -29,7 +29,7 @@
   position: absolute;
   inset: 0 0 auto 0;
   height: 3px;
-  background: linear-gradient(90deg, var(--wo-red) 0 3.5em, transparent 3.5em);
+  background: linear-gradient(90deg, var(--wo-primary) 0 3.5em, transparent 3.5em);
 }
 .wo-kicker {
   color: var(--text-muted);
@@ -51,7 +51,7 @@
   font-size: 0.8em;
   cursor: pointer;
 }
-.wo-nav-btn:hover { border-color: var(--wo-red); color: var(--wo-red); }
+.wo-nav-btn:hover { border-color: var(--wo-primary); color: var(--wo-primary); }
 
 /* day table */
 .wo-days { display: flex; flex-direction: column; font-size: var(--font-ui-small); }
@@ -72,15 +72,15 @@
   text-transform: uppercase;
 }
 .wo-row:not(.wo-row-head):hover { background: var(--background-modifier-hover); }
-.wo-row.is-today { box-shadow: inset 3px 0 0 var(--wo-red); }
+.wo-row.is-today { box-shadow: inset 3px 0 0 var(--wo-primary); }
 .wo-row.is-missing { color: var(--text-faint); }
 .wo-day a { color: var(--text-normal); font-weight: 600; text-decoration: none; cursor: pointer; }
-.wo-day a:hover { color: var(--wo-red); }
+.wo-day a:hover { color: var(--wo-primary); }
 .wo-day a.is-disabled { color: var(--text-faint); cursor: default; }
 .wo-worked { font-weight: 600; }
 .wo-diff.is-pos { color: var(--wo-pos); }
 .wo-diff.is-neg { color: var(--wo-neg); }
-.wo-diff.is-running { color: var(--wo-navy); font-style: italic; }
+.wo-diff.is-running { color: var(--wo-secondary); font-style: italic; }
 .wo-commits, .wo-tasks { color: var(--text-muted); }
 
 /* totals */
@@ -95,7 +95,7 @@
 .wo-stat-label { color: var(--text-muted); font-size: 0.72em; letter-spacing: 0.08em; text-transform: uppercase; }
 .wo-stat.is-pos .wo-stat-value { color: var(--wo-pos); }
 .wo-stat.is-neg .wo-stat-value { color: var(--wo-neg); }
-.wo-stat.is-running .wo-stat-value { color: var(--wo-navy); font-size: 1em; }
+.wo-stat.is-running .wo-stat-value { color: var(--wo-secondary); font-size: 1em; }
 
 /* summaries, sections, lists */
 .wo-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em; margin: 0.2em 0 0.6em; }
@@ -145,7 +145,7 @@
 .wo-when { flex: none; width: 2em; color: var(--text-faint); text-transform: uppercase; font-size: 0.85em; }
 .wo-subject { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wo-hash { flex: none; color: var(--text-faint); font-family: var(--font-monospace); font-size: 0.85em; }
-.wo-repo { flex: none; color: var(--wo-navy); font-weight: 600; }
+.wo-repo { flex: none; color: var(--wo-secondary); font-weight: 600; }
 .wo-state {
   flex: none;
   padding: 0 0.5em;
@@ -167,7 +167,7 @@
   font-size: 0.9em;
   cursor: pointer;
 }
-.wo-more button:hover { color: var(--wo-red); }
+.wo-more button:hover { color: var(--wo-primary); }
 
 /* narrow panes: drop the pause / in / out columns */
 @media (max-width: 640px) {

@@ -1,5 +1,5 @@
 // Hero header for the daily notes: date, KW, Mon–Fri week strip and the
-// FC Bayern match chip.
+// football match chip (when configured).
 //   await dv.view("_globals/views/daily-header")
 // Daily notes live in 00_Dailies/YYMM_MMM/YYYY-MM-DD.md (see the template).
 // Everything comes from the vault index - no file reads - so redraws are cheap.
@@ -125,7 +125,7 @@ for (let i = 0; i < 5; i++) {
 arrow("›", nextDay, "Next working day");
 
 try {
-  await dv.view("_globals/views/fcb-match", { slot: matchSlot });
+  await dv.view("_globals/views/football-match", { slot: matchSlot });
 } catch (e) {
-  console.warn("daily-header: fcb-match failed", e);
+  console.warn("daily-header: football-match failed", e);
 }

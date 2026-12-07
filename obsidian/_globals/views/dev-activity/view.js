@@ -19,7 +19,7 @@ if (!dv.container.dataset.keepRendered) {
   for (const type of ["mousedown", "click"])
     dv.container.addEventListener(type, (e) => e.stopPropagation());
 }
-dv.container.querySelectorAll(".fcb-card, .dva").forEach((e) => e.remove());
+dv.container.querySelectorAll(".dash-card, .dva").forEach((e) => e.remove());
 
 const name = dv.current()?.file?.name ?? "";
 const day = moment(name, "YYYY-MM-DD", true).isValid() ? moment(name, "YYYY-MM-DD") : moment().startOf("day");
@@ -47,21 +47,21 @@ const icon = (el, name, fallback = "") => {
   return el;
 };
 function makeCard({ key, title, iconName, tone, defaultOpen }) {
-  const store = `fcb-card:${key}`;
+  const store = `dash-card:${key}`;
   let open = defaultOpen;
   try { const v = localStorage.getItem(store); if (v != null) open = v === "1"; } catch {}
-  const root = dv.el("div", "", { cls: `fcb-card is-${tone}${open ? "" : " is-collapsed"}` });
-  const head = root.createDiv({ cls: "fcb-card-head" });
-  const titleEl = head.createDiv({ cls: "fcb-card-title" });
-  icon(titleEl.createSpan({ cls: "fcb-card-icon" }), iconName);
+  const root = dv.el("div", "", { cls: `dash-card is-${tone}${open ? "" : " is-collapsed"}` });
+  const head = root.createDiv({ cls: "dash-card-head" });
+  const titleEl = head.createDiv({ cls: "dash-card-title" });
+  icon(titleEl.createSpan({ cls: "dash-card-icon" }), iconName);
   titleEl.createSpan({ text: title });
-  const pills = head.createDiv({ cls: "fcb-card-pills" });
-  const extra = head.createDiv({ cls: "fcb-card-extra" });   // e.g. tabs
-  const actions = head.createDiv({ cls: "fcb-card-actions" });
-  const updated = actions.createSpan({ cls: "fcb-card-updated" });
-  const refreshBtn = icon(actions.createEl("button", { cls: "fcb-card-btn", attr: { "aria-label": "Refresh", title: "Refresh" } }), "refresh-cw", "↻");
-  const toggle = icon(actions.createEl("button", { cls: "fcb-card-btn fcb-card-chevron", attr: { "aria-label": "Collapse", title: "Collapse / expand" } }), "chevron-down", "▾");
-  const inner = root.createDiv({ cls: "fcb-card-body" }).createDiv({ cls: "fcb-card-inner" });
+  const pills = head.createDiv({ cls: "dash-card-pills" });
+  const extra = head.createDiv({ cls: "dash-card-extra" });   // e.g. tabs
+  const actions = head.createDiv({ cls: "dash-card-actions" });
+  const updated = actions.createSpan({ cls: "dash-card-updated" });
+  const refreshBtn = icon(actions.createEl("button", { cls: "dash-card-btn", attr: { "aria-label": "Refresh", title: "Refresh" } }), "refresh-cw", "↻");
+  const toggle = icon(actions.createEl("button", { cls: "dash-card-btn dash-card-chevron", attr: { "aria-label": "Collapse", title: "Collapse / expand" } }), "chevron-down", "▾");
+  const inner = root.createDiv({ cls: "dash-card-body" }).createDiv({ cls: "dash-card-inner" });
   const listeners = [];
   const setOpen = (v) => {
     open = v;
@@ -75,23 +75,23 @@ function makeCard({ key, title, iconName, tone, defaultOpen }) {
     root, inner, extra, refreshBtn,
     isOpen: () => open,
     onToggle: (fn) => listeners.push(fn),
-    setPills: (list) => { pills.empty(); for (const t of list) pills.createSpan({ cls: "fcb-pill", text: t }); },
-    setUpdated: (text, tip = "") => { updated.empty(); updated.createSpan({ cls: "fcb-live" }); updated.createSpan({ text }); updated.title = tip; },
-    skeleton: (n = 3) => { inner.empty(); for (let i = 0; i < n; i++) inner.createDiv({ cls: "fcb-skel" }); },
+    setPills: (list) => { pills.empty(); for (const t of list) pills.createSpan({ cls: "dash-pill", text: t }); },
+    setUpdated: (text, tip = "") => { updated.empty(); updated.createSpan({ cls: "dash-live" }); updated.createSpan({ text }); updated.title = tip; },
+    skeleton: (n = 3) => { inner.empty(); for (let i = 0; i < n; i++) inner.createDiv({ cls: "dash-skel" }); },
     empty: (iconName, text) => {
       inner.empty();
-      const e = inner.createDiv({ cls: "fcb-empty" });
-      icon(e.createSpan({ cls: "fcb-empty-icon" }), iconName);
+      const e = inner.createDiv({ cls: "dash-empty" });
+      icon(e.createSpan({ cls: "dash-empty-icon" }), iconName);
       e.createSpan({ text });
     },
   };
 }
 
 // ---- render ---------------------------------------------------------------------
-const card = makeCard({ key: "dev-activity", title: "Commits & Pull Requests", iconName: "git-commit-horizontal", tone: "navy", defaultOpen: false });
+const card = makeCard({ key: "dev-activity", title: "Commits & Pull Requests", iconName: "git-commit-horizontal", tone: "secondary", defaultOpen: false });
 const tabsEl = card.extra;
 tabsEl.addClass("dva-tabs");
-const TAB_KEY = "fcb-card:dev-activity:tab";
+const TAB_KEY = "dash-card:dev-activity:tab";
 let tab = "commits";
 try { tab = localStorage.getItem(TAB_KEY) || "commits"; } catch {}
 const safeUrl = (u) => (/^https:\/\/bitbucket\.org\//.test(u ?? "") ? u : null);

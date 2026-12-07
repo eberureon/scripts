@@ -1,0 +1,53 @@
+/* Football match chip (_globals/views/football-match/view.js). */
+.fm {
+  --ui-primary: #dc052d;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.2em 0.75em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 999px;
+  background: var(--background-primary);
+  color: var(--text-muted);
+  font-size: 0.74em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fm-dot {
+  width: 0.45em;
+  height: 0.45em;
+  border-radius: 50%;
+  background: var(--ui-primary);
+}
+.fm-label { color: var(--text-faint); }
+.fm-team { color: var(--text-normal); font-weight: 600; }
+.fm-sep { color: var(--text-faint); }
+.fm-score {
+  padding: 0 0.35em;
+  border-radius: 4px;
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+  font-weight: 700;
+}
+.fm-comp {
+  padding-left: 0.45em;
+  border-left: 1px solid var(--background-modifier-border);
+  color: var(--text-faint);
+  font-size: 0.9em;
+  letter-spacing: 0.04em;
+}
+.fm.is-draw .fm-dot { background: var(--text-faint); }
+.fm.is-loss .fm-dot { background: var(--text-faint); opacity: 0.5; }
+.fm.is-win .fm-score { background: color-mix(in srgb, var(--ui-primary) 14%, transparent); }
+
+.fm-live .fm-dot { animation: fm-pulse 1.6s ease-in-out infinite; }
+.fm-livetag {
+  font-size: 0.85em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ui-primary);
+}
+.fm.fm-live { border-color: color-mix(in srgb, var(--ui-primary) 50%, transparent); }
+@keyframes fm-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .fm-live .fm-dot { animation: none; } }

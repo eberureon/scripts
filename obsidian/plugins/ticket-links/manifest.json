@@ -1,0 +1,9 @@
+{
+  "id": "ticket-links",
+  "name": "Ticket Links",
+  "version": "1.0.0",
+  "minAppVersion": "1.4.0",
+  "description": "Render issue keys like ABC-123 as links to your tracker, without changing the note text.",
+  "author": "local",
+  "isDesktopOnly": false
+}

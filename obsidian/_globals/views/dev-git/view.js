@@ -7,7 +7,9 @@
 //   devGit.forget(fromKey, toKey)        drop cached commits for that range (refresh)
 //   devGit.bb.authored({ states, since, until })
 //                                        your Bitbucket PRs updated since `since` (YYYY-MM-DD)
-//   devGit.bb.toReview()                 open PRs where you are a reviewer
+//   devGit.bb.toReview({ states, since, until })
+//                                        PRs where you are a reviewer (default: open ones),
+//                                        updated since `since` when given
 //                                        both -> { list } or { error: "no-token" | "auth" | "network" }
 //                                        list: { title, url, repo, state, created, updated }, newest update first
 //   devGit.bb.forget()                   drop cached pull requests (refresh)
@@ -227,9 +229,10 @@ function authored({ states = ["OPEN"], since = null, until = null } = {}) {
   });
 }
 
-// "workspace/slug" of local Bitbucket repos with git activity in the last REVIEW_REPO_DAYS
-const recentSlugs = () => {
-  const since = Date.now() - REVIEW_REPO_DAYS * 864e5;
+// "workspace/slug" of local Bitbucket repos with git activity in the last
+// REVIEW_REPO_DAYS (or since `sinceMs`, when that reaches further back)
+const recentSlugs = (sinceMs = null) => {
+  const since = Math.min(Date.now() - REVIEW_REPO_DAYS * 864e5, sinceMs ?? Infinity);
   const slugs = new Set();
   for (const repo of repos()) {
     const active = ["logs/HEAD", "FETCH_HEAD"].some((f) => {
@@ -243,12 +246,20 @@ const recentSlugs = () => {
 };
 
 // Bitbucket has no workspace-wide reviewer search, so ask each recently active repo.
-function toReview() {
-  return cached("review", false, async () => {
+function toReview({ states = ["OPEN"], since = null, until = null } = {}) {
+  const k = `review|${states.join(",")}|${since}|${until}`;
+  const past = !!until && until <= moment().format("YYYY-MM-DD");
+  return cached(k, past, async () => {
     const user = await me();
     if (!user?.uuid) throw new BbError("auth");
-    const q = encodeURIComponent(`reviewers.uuid="${user.uuid}" AND state="OPEN"`);
-    const queue = recentSlugs();
+    const sinceMs = since ? moment(since, "YYYY-MM-DD").valueOf() : null;
+    const clauses = [
+      `reviewers.uuid="${user.uuid}"`,
+      `(${states.map((st) => `state="${st}"`).join(" OR ")})`,
+      ...(sinceMs ? [`updated_on >= ${moment(sinceMs).format()}`] : []),
+    ];
+    const q = encodeURIComponent(clauses.join(" AND "));
+    const queue = recentSlugs(sinceMs);
     const found = [];
     const worker = async () => {
       while (queue.length) {

@@ -1,0 +1,62 @@
+/*
+ * Ticket keys render as a compact chip: tinted pill, ticket icon, monospace key.
+ * The editor selectors outrank Obsidian's .cm-content defaults (text cursor, colors).
+ */
+body {
+  --ticket-link-color: #0c66e4; /* Jira blue */
+  --ticket-link-bg: color-mix(in srgb, var(--ticket-link-color) 14%, transparent);
+  --ticket-link-bg-hover: color-mix(in srgb, var(--ticket-link-color) 26%, transparent);
+  --ticket-link-border: color-mix(in srgb, var(--ticket-link-color) 35%, transparent);
+  /* lucide "ticket" icon, used as a mask so it takes the text color */
+  --ticket-link-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z'/><path d='M13 5v2'/><path d='M13 17v2'/><path d='M13 11v2'/></svg>");
+}
+
+/* Lighter Jira blue so the text stays readable on dark backgrounds. */
+body.theme-dark {
+  --ticket-link-color: #579dff;
+}
+
+.ticket-link,
+.markdown-source-view.mod-cm6 .cm-content .ticket-link {
+  display: inline;
+  padding: 0.05em 0.45em 0.1em;
+  border: 1px solid var(--ticket-link-border);
+  border-radius: 999px;
+  background-color: var(--ticket-link-bg);
+  color: var(--ticket-link-color);
+  font-family: var(--font-monospace);
+  font-size: 0.82em;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.ticket-link::before {
+  content: "";
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  margin-right: 0.35em;
+  vertical-align: -0.12em;
+  background-color: currentColor;
+  -webkit-mask: var(--ticket-link-icon) center / contain no-repeat;
+  mask: var(--ticket-link-icon) center / contain no-repeat;
+}
+
+.ticket-link:hover,
+.markdown-source-view.mod-cm6 .cm-content .ticket-link:hover {
+  background-color: var(--ticket-link-bg-hover);
+  border-color: var(--ticket-link-color);
+  color: var(--ticket-link-color);
+  text-decoration: none;
+}
+
+/* Source mode only opens on Cmd/Ctrl-click: keep the text cursor there. */
+.markdown-source-view.mod-cm6:not(.is-live-preview) .cm-content .ticket-link {
+  cursor: text;
+}

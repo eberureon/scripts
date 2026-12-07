@@ -131,7 +131,7 @@ const callout = (lines, re) => {
   const h = lines.findIndex((l) => re.test(l));
   if (h === -1) return [];
   const body = [];
-  for (let i = h + 1; i < lines.length && lines[i].startsWith(">"); i++)
+  for (let i = h + 1; i < lines.length && /^>(?!\s*\[!)/.test(lines[i]); i++)
     body.push(lines[i]);
   return body;
 };

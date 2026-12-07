@@ -28,7 +28,7 @@ async function load() {
     const lines = (await dv.io.load(p.file.path)).split("\n");
     const h = lines.findIndex(l => /^>\s*\[!todo\][+-]?\s*TODOs Today/i.test(l));
     if (h === -1) continue;
-    let e = h + 1; while (e < lines.length && lines[e].startsWith(">")) e++;
+    let e = h + 1; while (e < lines.length && /^>(?!\s*\[!)/.test(lines[e])) e++;
     ranges.set(p.file.name, [h + 1, e]);
     let open = 0, done = 0;
     const doneItems = [];
@@ -47,7 +47,7 @@ async function load() {
     // Done Today: top-level bullets (moved tasks) and ticked tasks
     const dh = lines.findIndex(l => /^>\s*\[!success\][+-]?\s*Done Today/i.test(l));
     if (dh !== -1)
-      for (let i = dh + 1; i < lines.length && lines[i].startsWith(">"); i++) {
+      for (let i = dh + 1; i < lines.length && /^>(?!\s*\[!)/.test(lines[i]); i++) {
         const m = lines[i].match(/^>\s?- (?:\[[xX]\]\s*)?(?!\[ \])(.+?)\s*$/);
         if (m) record(m[1], true);
       }

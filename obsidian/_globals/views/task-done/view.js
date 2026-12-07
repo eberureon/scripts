@@ -24,7 +24,7 @@ const body = (lines, re) => {
   const h = lines.findIndex((l) => re.test(l));
   if (h === -1) return null;
   let e = h + 1;
-  while (e < lines.length && lines[e].startsWith(">")) e++;
+  while (e < lines.length && /^>(?!\s*\[!)/.test(lines[e])) e++;
   return { start: h + 1, end: e };
 };
 

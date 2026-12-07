@@ -16,7 +16,7 @@ let done = 0, total = 0;
 for (const re of [TODO, DONE]) {
   const h = lines.findIndex((l) => re.test(l));
   if (h === -1) continue;
-  for (let i = h + 1; i < lines.length && lines[i].startsWith(">"); i++) {
+  for (let i = h + 1; i < lines.length && /^>(?!\s*\[!)/.test(lines[i]); i++) {
     // no extra indent: top-level only; "- [ ] " with no text is the empty slot
     const m = lines[i].match(/^>\s?[-*] (?:\[(.)\])?\s*(\S.*)?$/);
     if (!m || !m[2]) continue;

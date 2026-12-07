@@ -18,7 +18,7 @@ globalThis.moveOpenTasks = async (file) => {
       const header = lines.findIndex((line) => re.test(line));
       if (header === -1) return null;
       let end = header + 1;
-      while (end < lines.length && lines[end].startsWith(">")) end++;
+      while (end < lines.length && /^>(?!\s*\[!)/.test(lines[end])) end++;
       return { start: header + 1, end };
     };
 

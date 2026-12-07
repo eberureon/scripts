@@ -71,14 +71,14 @@ if (prevText) {
   const start = lines.findIndex(l => /^>\s*\[!abstract\][+-]?\s*TODOs (Tomorrow|Next Day)/i.test(l));
   if (start !== -1) {
     const body = [];
-    for (let i = start + 1; i < lines.length && lines[i].startsWith(">"); i++) body.push(lines[i]);
+    for (let i = start + 1; i < lines.length && /^>(?!\s*\[!)/.test(lines[i]); i++) body.push(lines[i]);
     const real = body.filter(l => !/Add tasks (that need to be tackled tomorrow|for the next working day) here/.test(l) && l.replace(/^>\s*/, "").trim() !== "");
     if (real.length) todosToday = real.join("\n");
   }
   const notesStart = lines.findIndex(l => /^>\s*\[!abstract\][+-]?\s*General TODOs Next Day$/i.test(l));
   if (notesStart !== -1) {
     const body = [];
-    for (let i = notesStart + 1; i < lines.length && lines[i].startsWith(">"); i++) body.push(lines[i]);
+    for (let i = notesStart + 1; i < lines.length && /^>(?!\s*\[!)/.test(lines[i]); i++) body.push(lines[i]);
     const real = body.filter(l => !/Add general tasks for the next working day here/.test(l) && l.replace(/^>\s*/, "").trim() !== "");
     if (real.length) generalNotesToday = real.join("\n");
   }
@@ -96,7 +96,7 @@ await dv.view("_globals/views/daily-header");
 > await dv.view("_globals/views/worktime");
 > ```
 
-## [[Work Dashboard|Daily Tasks Log]]
+## [[01_Weeklies/<% tp.date.now("GGGG-[W]WW", 0, tp.file.title, "YYYY-MM-DD") %>|Daily Tasks Log]]
 
 ```dataviewjs
 await dv.view("_globals/views/task-progress");

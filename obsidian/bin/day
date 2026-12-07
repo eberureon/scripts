@@ -56,13 +56,20 @@ def note_path(v: Path, d: dt.date) -> Path:
 
 
 # ---------------------------------------------------------------- note creation
+def in_callout(line):
+    """A line of a callout's body: quoted, but not the header of the next callout.
+    Without the header check two callouts with no blank line between them read
+    as one, and the next one's tasks get carried along."""
+    return bool(re.match(r">(?!\s*\[!)", line))
+
+
 def callout_body(lines, header_re, placeholder_re):
     start = next((i for i, l in enumerate(lines) if header_re.search(l)), -1)
     if start == -1:
         return None
     body = []
     for l in lines[start + 1:]:
-        if not l.startswith(">"):
+        if not in_callout(l):
             break
         body.append(l)
     real = [l for l in body if not placeholder_re.search(l) and re.sub(r"^>\s*", "", l).strip()]
@@ -81,7 +88,7 @@ def render(v: Path, d: dt.date) -> str:
         general = callout_body(lines, re.compile(r"^>\s*\[!abstract\][+-]?\s*General TODOs Next Day$", re.I),
                                re.compile(r"Add general tasks for the next working day here")) or general
     nxt = (d + dt.timedelta(days=1)).isoformat()
-    week = d.isocalendar()[1]
+    iso_year, week, _ = d.isocalendar()
     return f"""---
 week: KW-{week:02d}
 date: {dt.date.today().isoformat()}
@@ -106,7 +113,7 @@ await dv.view("_globals/views/daily-header");
 > await dv.view("_globals/views/worktime");
 > ```
 
-## [[Work Dashboard|Daily Tasks Log]]
+## [[01_Weeklies/{iso_year}-W{week:02d}|Daily Tasks Log]]
 
 ```dataviewjs
 await dv.view("_globals/views/task-progress");
@@ -377,7 +384,7 @@ def append_to_callout(header_re, placeholder_re, line, name):
     if h == -1:
         die(f"no '{name}' callout in today's note")
     e = h + 1
-    while e < len(lines) and lines[e].startswith(">"):
+    while e < len(lines) and in_callout(lines[e]):
         e += 1
     body = [l for l in lines[h + 1:e] if not re.match(placeholder_re, l)]
     lines[h + 1:e] = body + [line]
@@ -417,7 +424,7 @@ def move_open_tasks():
         if h == -1:
             return None
         e = h + 1
-        while e < len(lines) and lines[e].startswith(">"):
+        while e < len(lines) and in_callout(lines[e]):
             e += 1
         return h + 1, e
 

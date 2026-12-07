@@ -22,6 +22,7 @@
   font-weight: 650;
   letter-spacing: -0.02em;
 }
+
 .daily-note .markdown-rendered h1::after {
   content: "";
   display: block;
@@ -37,25 +38,30 @@
   margin-top: 2em;
   padding-bottom: 0.35em;
   border-bottom: 1px solid var(--ui-line);
-  font-size: 0.8em;
+  font-size: 1.2em;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-muted);
 }
+
 .daily-note .markdown-rendered h2 a,
 .daily-note .HyperMD-header-2 .cm-hmd-internal-link {
   color: inherit;
   text-decoration: none;
 }
-.daily-note .markdown-rendered h2 a:hover { color: var(--ui-primary); }
+
+.daily-note .markdown-rendered h2 a:hover {
+  color: var(--ui-primary);
+}
 
 /* ---------- Prev / next navigation (paragraph right after the H1) ---------- */
-.daily-note .el-h1 + .el-p {
+.daily-note .el-h1+.el-p {
   font-size: var(--font-ui-small);
   color: var(--text-faint);
 }
-.daily-note .el-h1 + .el-p a.internal-link {
+
+.daily-note .el-h1+.el-p a.internal-link {
   padding: 0.15em 0.65em;
   border: 1px solid var(--ui-line);
   border-radius: 999px;
@@ -63,7 +69,8 @@
   text-decoration: none;
   transition: color 0.15s, border-color 0.15s;
 }
-.daily-note .el-h1 + .el-p a.internal-link:hover {
+
+.daily-note .el-h1+.el-p a.internal-link:hover {
   border-color: var(--ui-primary);
   color: var(--ui-primary);
 }
@@ -79,31 +86,72 @@
   mix-blend-mode: normal;
   transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
+
 .daily-note .callout:hover {
   transform: translateY(-1px);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05), 0 8px 20px -8px rgba(0, 0, 0, 0.18);
 }
+
 /* collapse chevron eases instead of snapping */
-.daily-note .callout-fold .svg-icon { transition: transform 0.2s ease; }
-.daily-note .callout.is-collapsed .callout-fold .svg-icon { transform: rotate(-90deg); }
+.daily-note .callout-fold .svg-icon {
+  transition: transform 0.2s ease;
+}
+
+.daily-note .callout.is-collapsed .callout-fold .svg-icon {
+  transform: rotate(-90deg);
+}
+
 .daily-note .callout-title {
-  font-size: 0.78em;
+  font-size: 0.9em;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--text-muted);
 }
-.daily-note .callout-icon { color: rgb(var(--callout-color)); }
-.daily-note .callout-icon .svg-icon { width: 0.95em; height: 0.95em; }
-.daily-note .callout-content { color: var(--text-normal); }
 
-.daily-note .callout[data-callout="todo"]     { --callout-color: var(--ui-primary-rgb);  background: var(--ui-tint-primary); }
-.daily-note .callout[data-callout="success"]  { --callout-color: 120, 128, 138; --callout-icon: lucide-check; }
-.daily-note .callout[data-callout="abstract"] { --callout-color: var(--ui-secondary-rgb); --callout-icon: lucide-calendar-arrow-up; }
-.daily-note .callout[data-callout="note"]     { --callout-color: 120, 128, 138; --callout-icon: lucide-list; }
-.daily-note .callout[data-callout="example"]  { --callout-color: 160, 166, 174; --callout-icon: lucide-file-clock; }
+/* icon takes the title's text colour, whichever snippet sets it */
+.daily-note .callout-icon {
+  color: inherit;
+}
+
+.daily-note .callout-icon .svg-icon {
+  width: 1.25em;
+  height: 1.25em;
+  margin-right: 0.25em;
+}
+
+.daily-note .callout-content {
+  color: var(--text-normal);
+}
+
+.daily-note .callout[data-callout="todo"] {
+  --callout-color: var(--ui-primary-rgb);
+  background: var(--ui-tint-primary);
+}
+
+.daily-note .callout[data-callout="success"] {
+  --callout-color: 120, 128, 138;
+  --callout-icon: lucide-check;
+}
+
+.daily-note .callout[data-callout="abstract"] {
+  --callout-color: var(--ui-secondary-rgb);
+  --callout-icon: lucide-calendar-arrow-up;
+}
+
+.daily-note .callout[data-callout="note"] {
+  --callout-color: 120, 128, 138;
+  --callout-icon: lucide-list;
+}
+
+.daily-note .callout[data-callout="example"] {
+  --callout-color: 160, 166, 174;
+  --callout-icon: lucide-file-clock;
+}
+
 /* widget hosts: no card chrome around the header and the work-time widget */
-.daily-note .callout[data-callout="clock"] { box-shadow: none; transform: none; }
+.daily-note .callout[data-callout="clock"] {
+  box-shadow: none;
+  transform: none;
+}
 
 /* Daily quote (Templater's tp.web.daily_quote renders a quote callout) */
 .daily-note .callout[data-callout="quote"] {
@@ -115,24 +163,41 @@
   font-size: 0.92em;
   color: var(--text-muted);
 }
-.daily-note .callout[data-callout="quote"] .callout-title { display: none; }
-.daily-note .callout[data-callout="quote"] .callout-content { color: var(--text-muted); }
+
+.daily-note .callout[data-callout="quote"] .callout-title {
+  display: none;
+}
+
+.daily-note .callout[data-callout="quote"] .callout-content {
+  color: var(--text-muted);
+}
 
 /* ---------- Tasks ---------- */
 .daily-note input[type="checkbox"] {
   border-radius: 4px;
   border-color: var(--text-faint);
 }
-.daily-note input[type="checkbox"] { transition: background-color 0.15s, border-color 0.15s; }
+
+.daily-note input[type="checkbox"] {
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
 .daily-note input[type="checkbox"]:checked {
   background-color: var(--ui-primary);
   border-color: var(--ui-primary);
   animation: ui-tick 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
+
 @keyframes ui-tick {
-  0% { transform: scale(0.75); }
-  100% { transform: scale(1); }
+  0% {
+    transform: scale(0.75);
+  }
+
+  100% {
+    transform: scale(1);
+  }
 }
+
 .daily-note .task-list-item.is-checked,
 .daily-note .HyperMD-task-line[data-task="x"] {
   color: var(--text-faint);
@@ -145,6 +210,7 @@
   border-collapse: collapse;
   font-size: 0.9em;
 }
+
 .daily-note .dataview.table-view-table th {
   border: none;
   border-bottom: 1px solid var(--ui-line);
@@ -155,17 +221,21 @@
   color: var(--text-muted);
   text-align: left;
 }
+
 .daily-note .dataview.table-view-table td {
   border: none;
   border-bottom: 1px solid color-mix(in srgb, var(--ui-line) 60%, transparent);
 }
+
 .daily-note .dataview.table-view-table tbody tr:hover td {
   background: var(--background-modifier-hover);
 }
+
 .daily-note .dataview.table-view-table td {
   padding-top: 0.3em;
   padding-bottom: 0.3em;
 }
+
 /* Folder / time columns: quiet, monospace */
 .daily-note .dataview.table-view-table td:not(:first-child) {
   color: var(--text-faint);
@@ -174,11 +244,45 @@
 }
 
 /* Dataview blocks: drop the default block padding so widgets sit flush */
-.daily-note .block-language-dataviewjs { margin: 0; }
+.daily-note .block-language-dataviewjs {
+  margin: 0;
+}
 
 @media (prefers-reduced-motion: reduce) {
+
   .daily-note .callout,
   .daily-note .callout:hover,
   .daily-note input[type="checkbox"]:checked,
-  .daily-note .callout-fold .svg-icon { transition: none; animation: none; transform: none; }
+  .daily-note .callout-fold .svg-icon {
+    transition: none;
+    animation: none;
+    transform: none;
+  }
+}
+
+/* ---------- Properties: grid ----------
+   The frontmatter panel as a grid, name and value side by side in each cell.
+   Columns fill the pane (at least 16em each): ~3 per row in a normal pane,
+   more when wide, one per row when narrow. */
+.daily-note .metadata-properties {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16em, 1fr));
+  gap: 0.1em 0.8em;
+}
+
+.daily-note .metadata-property {
+  min-width: 0;
+}
+
+.daily-note .metadata-property-key {
+  --metadata-label-width: 8.5em;
+  width: 8.5em;
+  min-width: 8.5em;
+  flex: 0 0 8.5em;
+}
+
+.daily-note .metadata-property-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
 }

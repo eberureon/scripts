@@ -81,12 +81,14 @@ const clearTicker = () => {
 };
 
 const notify = (msg) => { try { new Notice(msg); } catch { console.warn("worktime:", msg); } };
+// Returns true when the field was actually written.
 const writeClock = async (field, offsetMinutes) => {
-  if (!file) { notify("Work time: no active daily note"); return; }
+  if (!file) { notify("Work time: no active daily note"); return false; }
 
   const t = new Date(Date.now() + offsetMinutes * 60000);
   const now = `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
   let message = "";
+  let written = false;
 
   await app.fileManager.processFrontMatter(file, (fm) => {
     if (fm[field]) {
@@ -94,6 +96,7 @@ const writeClock = async (field, offsetMinutes) => {
       return;
     }
     fm[field] = now;
+    written = true;
 
     if (field === "clock_in") {
       message = offsetMinutes
@@ -119,6 +122,19 @@ const writeClock = async (field, offsetMinutes) => {
   });
 
   notify(message);
+  return written;
+};
+
+// Ending the day also copies the open tasks into the Next Day callouts, as the
+// "Move Open Tasks" button below the task log does.
+const clockOut = async () => {
+  if (!(await writeClock("clock_out", 5))) return;
+  try {
+    await dv.view("_globals/views/move-open-tasks");
+    notify(await globalThis.moveOpenTasks(file));
+  } catch (error) {
+    notify(`Move Open Tasks failed: ${error.message ?? error}`);
+  }
 };
 
 const togglePause = async () => {
@@ -263,7 +279,7 @@ function draw() {
   action("is-in", "Clock In", () => writeClock("clock_in", -5));
   action(paused ? "is-pause is-resume" : "is-pause", paused ? "Resume" : "Pause", togglePause,
     start == null || end != null);
-  action("is-out", "Clock out", () => writeClock("clock_out", 5));
+  action("is-out", "Clock out", clockOut);
 }
 
 draw();

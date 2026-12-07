@@ -6,7 +6,7 @@ the Templater template (_templates/daily-note-template.md) uses. Keep the two in
 sync: the note body below mirrors the template's rendered output.
 
   day   [today|tomorrow|yesterday|YYYY-MM-DD] [-e]   create if missing, print path (-e: open in $EDITOR)
-  day   start | end | pause                          clock in (-5 min) / out (+5 min) / toggle a pause
+  day   start | end | pause                          clock in (-5 min) / out (+5 min, moves open tasks) / toggle a pause
   day   status                                       times, pause, worked, leave-at
   day   todo [-g|--general] "text"                   add an open task to "TODOs Today" (-g: "General TODOs")
   day   log "text"                                   add a bullet to "Done Today"
@@ -359,6 +359,60 @@ def cmd_todo(text, general=False):
     print(f"Added to {name} in {where}: {text}")
 
 
+def move_open_tasks():
+    """Copy unticked tasks (with their indented sub-lines) from "TODOs Today" and
+    "General TODOs" into their Next Day callouts, like the "Move Open Tasks"
+    button (_globals/views/move-open-tasks) - keep the two in sync."""
+    v = vault()
+    p = ensure(v, dt.date.today())
+    lines = p.read_text(encoding="utf-8").split("\n")
+
+    def callout(header_re):
+        h = next((i for i, l in enumerate(lines) if re.match(header_re, l, re.I)), -1)
+        if h == -1:
+            return None
+        e = h + 1
+        while e < len(lines) and lines[e].startswith(">"):
+            e += 1
+        return h + 1, e
+
+    pairs = [
+        (callout(r"^>\s*\[!todo\][+-]?\s*TODOs Today"),
+         callout(r"^>\s*\[!abstract\][+-]?\s*TODOs (Tomorrow|Next Day)"),
+         re.compile(r"Add tasks (that need to be tackled tomorrow|for the next working day) here")),
+        (callout(r"^>\s*\[!note\][+-]?\s*General TODOs"),
+         callout(r"^>\s*\[!abstract\][+-]?\s*General TODOs Next Day"),
+         re.compile(r"Add general tasks for the next working day here", re.I)),
+    ]
+    if any(src is None or dst is None for src, dst, _ in pairs):
+        return "Move Open Tasks: could not find all callouts"
+
+    def indent(l):
+        return len(re.match(r"^[ \t]*", re.sub(r"^>\s?", "", l)).group(0))
+
+    copied = 0
+    for src, dst, placeholder in sorted(pairs, key=lambda pair: -pair[1][0]):
+        carried, keep, task_indent = [], False, 0
+        for l in lines[src[0]:src[1]]:
+            if re.match(r"^>\s*[-*]\s*\[[ xX]\]", l):
+                keep, task_indent = bool(re.match(r"^>\s*[-*]\s*\[ \]", l)), indent(l)
+                if keep:
+                    carried.append(l)
+            elif keep and indent(l) > task_indent:
+                carried.append(l)
+            else:
+                keep = False
+        existing = [l for l in lines[dst[0]:dst[1]] if not placeholder.search(l)]
+        fresh = [l for l in carried if l not in existing]
+        if fresh:
+            lines[dst[0]:dst[1]] = existing + fresh
+            copied += len(fresh)
+    if not copied:
+        return "Move Open Tasks: no new open items to copy"
+    p.write_text("\n".join(lines), encoding="utf-8")
+    return f"Move Open Tasks: {copied} line{'' if copied == 1 else 's'} copied to Next Day"
+
+
 # ---------------------------------------------------------------- open sessions
 def cmd_sessions():
     """Same idea as _globals/views/open-sessions: IDE projects + terminal tools, by git root."""
@@ -459,6 +513,7 @@ def main(argv):
         edit_today(cmd_in)
     elif cmd == "end":
         edit_today(cmd_out)
+        print(move_open_tasks())
     elif cmd == "pause":
         edit_today(cmd_pause)
     elif cmd == "status":

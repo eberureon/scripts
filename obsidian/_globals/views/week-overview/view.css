@@ -82,6 +82,8 @@
 .wo-diff.is-neg { color: var(--wo-neg); }
 .wo-diff.is-running { color: var(--wo-secondary); font-style: italic; }
 .wo-commits, .wo-tasks { color: var(--text-muted); }
+/* the tracked pause intervals, one per line under the deducted minutes */
+.wo-pause-list { color: var(--text-faint); font-size: 0.8em; line-height: 1.3; }
 
 /* totals */
 .wo-foot { display: flex; flex-wrap: wrap; gap: 0.6em; margin-top: 0.8em; }

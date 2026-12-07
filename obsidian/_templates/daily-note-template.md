@@ -5,6 +5,7 @@ clock_in:
 clock_out:
 pause_start:
 pause_total: 0
+pauses: []
 tags:
   - daily
   - log

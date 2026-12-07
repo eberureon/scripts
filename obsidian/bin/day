@@ -89,6 +89,7 @@ clock_in:
 clock_out:
 pause_start:
 pause_total: 0
+pauses: []
 tags:
   - daily
   - log
@@ -206,6 +207,46 @@ def fm_set(fm_lines, key, value):
     fm_lines.insert(anchor + 1, line)
 
 
+def fm_list(fm_lines, key):
+    """A YAML list property, inline (`key: [a, b]`) or block (`key:` + `  - a` lines)."""
+    for i, l in enumerate(fm_lines):
+        m = re.match(rf"^{key}:\s*(.*)$", l)
+        if not m:
+            continue
+        inline = m.group(1).strip()
+        if inline.startswith("["):
+            return [x.strip().strip("'\"") for x in inline.strip("[]").split(",") if x.strip()]
+        if inline:
+            return [inline.strip("'\"")]
+        items = []
+        for nxt in fm_lines[i + 1:]:
+            im = re.match(r"^\s*-\s*(.*)$", nxt)
+            if not im:
+                break
+            items.append(im.group(1).strip().strip("'\""))
+        return items
+    return []
+
+
+def fm_set_list(fm_lines, key, items):
+    """Write `key` as a block list (the form Obsidian writes), replacing any earlier value."""
+    block = [f"{key}:"] + [f"  - {x}" for x in items] if items else [f"{key}: []"]
+    for i, l in enumerate(fm_lines):
+        if re.match(rf"^{key}:", l):
+            j = i + 1
+            while j < len(fm_lines) and re.match(r"^\s*-\s", fm_lines[j]):
+                j += 1
+            fm_lines[i:j] = block
+            return
+    anchor = next((i for i, l in enumerate(fm_lines) if l.startswith("pause_total:")), len(fm_lines) - 1)
+    fm_lines[anchor + 1:anchor + 1] = block
+
+
+def log_pause(fm, start, end):
+    """Record a finished pause as "HH:MM-HH:MM" in `pauses`, next to pause_total."""
+    fm_set_list(fm, "pauses", fm_list(fm, "pauses") + [f"{clock(start)}-{clock(end)}"])
+
+
 def minutes(v):
     m = re.search(r"(\d{1,2}):(\d{2})", str(v or ""))
     return int(m.group(1)) * 60 + int(m.group(2)) if m else None
@@ -260,6 +301,7 @@ def cmd_out(fm):
     if ps is not None:   # a running pause ends with the day
         fm_set(fm, "pause_total", pause_total(fm) + elapsed(ps, end))
         fm_set(fm, "pause_start", None)
+        log_pause(fm, ps, end)
     fm_set(fm, "clock_out", clock(end))
     start = minutes(fm_get(fm, "clock_in"))
     if start is None:
@@ -282,6 +324,7 @@ def cmd_pause(fm):
     added = elapsed(ps, now)
     fm_set(fm, "pause_total", pause_total(fm) + added)
     fm_set(fm, "pause_start", None)
+    log_pause(fm, ps, now)
     return f"Pause ended - +{added} min (total {span(pause_total(fm))})"
 
 
@@ -301,6 +344,8 @@ def cmd_status():
         return
     pause = pause_total(fm) + (elapsed(ps, now) if ps is not None and end is None else 0)
     print(f"Pause    {span(pause)}{' (running since ' + clock(ps) + ')' if ps is not None and end is None else ''}")
+    if fm_list(fm, "pauses"):
+        print(f"         {', '.join(fm_list(fm, 'pauses'))}")
     if end is not None:
         worked = max(0, elapsed(start, end) - max(pause, BREAK_MIN))
         print(f"Worked   {span(worked)}  ({max(pause, BREAK_MIN)} min break deducted)")

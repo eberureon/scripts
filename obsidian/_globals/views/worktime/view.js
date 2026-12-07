@@ -4,6 +4,7 @@
 // properties. view.css alongside styles it.
 //   pause_start  "HH:mm" while a pause is running, empty otherwise
 //   pause_total  minutes of all finished pauses (summed over every Pause click)
+//   pauses       list of the finished pauses as "HH:mm-HH:mm" (start-end)
 //
 // Loaded ONCE into globalThis by the note's dataviewjs block and called
 // synchronously on every later render. That matters: Dataview re-renders a
@@ -45,6 +46,9 @@ const pauseSoFar = (fm, at) => {
   const ps = minutes(fm.pause_start);
   return pauseTotal(fm) + (ps == null ? 0 : elapsed(ps, at));
 };
+// finished pauses as "HH:mm-HH:mm"; tolerates a single string or a missing field
+const pauseList = (fm) => (Array.isArray(fm.pauses) ? fm.pauses : fm.pauses ? [fm.pauses] : []).map(String);
+const logPause = (fm, from, to) => { fm.pauses = [...pauseList(fm), `${clock(from)}-${clock(to)}`]; };
 const deducted = (pause) => Math.max(pause, BREAK_MIN);           // closed day: at least the minimum break
 const net = (gross, pause) => Math.max(0, gross - deducted(pause)); // never negative
 const frontmatter = () => (file ? app.metadataCache.getFileCache(file)?.frontmatter ?? {} : {});
@@ -110,6 +114,7 @@ const writeClock = async (field, offsetMinutes) => {
     if (ps != null) {
       fm.pause_total = pauseTotal(fm) + elapsed(ps, minutes(now));
       fm.pause_start = null;
+      logPause(fm, ps, minutes(now));
     }
 
     const start = minutes(fm.clock_in);
@@ -158,6 +163,7 @@ const togglePause = async () => {
     const added = elapsed(ps, minutes(now));
     fm.pause_total = pauseTotal(fm) + added;
     fm.pause_start = null;
+    logPause(fm, ps, minutes(now));
     message = `Pause ended — +${added} min (total ${span(fm.pause_total)})`;
   });
 
@@ -203,6 +209,7 @@ function draw() {
     fill.style.width = `${Math.min(100, Math.round((worked / TARGET_MIN) * 100))}%`;
     const pause = running ? pauseSoFar(fm, at) : pauseTotal(fm);
     capPause.setText(pause ? `Pause ${span(pause)}` : "");
+    capPause.title = pauseList(fm).join("\n");
     if (worked >= TARGET_MIN) capMain.setText(`${signed(worked - TARGET_MIN)} overtime`);
     else if (running) capMain.setText(`Leave at ${clock((start + TARGET_MIN + deducted(pause)) % 1440)}`);
     else capMain.setText(`${span(TARGET_MIN - worked)} short`);

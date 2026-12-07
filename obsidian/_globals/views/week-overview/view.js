@@ -58,6 +58,9 @@ const nowMin = () => {
   return n.getHours() * 60 + n.getMinutes();
 };
 const pauseTotal = (fm) => Math.max(0, Math.round(Number(fm.pause_total) || 0));
+// finished pauses as "HH:mm-HH:mm" (written by the worktime widget and bin/day)
+const pauseList = (fm) =>
+  (Array.isArray(fm.pauses) ? fm.pauses : fm.pauses ? [fm.pauses] : []).map(String);
 const deducted = (pause) => Math.max(pause, BREAK_MIN);
 const net = (gross, pause) => Math.max(0, gross - deducted(pause));
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -193,6 +196,7 @@ const hours = (day) => {
   const start = minutes(fm.clock_in),
     end = minutes(fm.clock_out);
   if (start == null) return { state: "none" };
+  const pauses = pauseList(fm);
   if (end != null) {
     const pause = pauseTotal(fm);
     return {
@@ -200,11 +204,12 @@ const hours = (day) => {
       start,
       end,
       pause,
+      pauses,
       worked: net(elapsed(start, end), pause),
     };
   }
   if (!day.d.isSame(today, "day"))
-    return { state: "unclosed", start, pause: pauseTotal(fm) };
+    return { state: "unclosed", start, pause: pauseTotal(fm), pauses };
   const at = nowMin(),
     ps = minutes(fm.pause_start);
   const pause = pauseTotal(fm) + (ps == null ? 0 : elapsed(ps, at));
@@ -212,6 +217,8 @@ const hours = (day) => {
     state: "running",
     start,
     pause,
+    // a pause still running shows as "HH:mm-…"
+    pauses: ps == null ? pauses : [...pauses, `${clock(ps)}-…`],
     worked: Math.max(0, elapsed(start, at) - pause),
   };
 };
@@ -347,7 +354,8 @@ function renderDays(days) {
       text:
         h.state === "closed" ? clock(h.end) : h.state === "running" ? "…" : "—",
     });
-    row.createSpan({
+    const pauseCell = row.createSpan({
+      cls: "wo-pause",
       text:
         h.state === "none"
           ? "—"
@@ -355,6 +363,13 @@ function renderDays(days) {
             ? `${deducted(h.pause)} min`
             : `${h.pause} min`,
     });
+    if (h.pauses?.length) {
+      const list = pauseCell.createDiv({ cls: "wo-pause-list" });
+      for (const p of h.pauses) list.createDiv({ text: p });
+      pauseCell.title =
+        `${h.pause} min tracked` +
+        (h.state === "closed" && h.pause < BREAK_MIN ? `, minimum ${BREAK_MIN} deducted` : "");
+    }
     if (h.state === "closed") {
       closedWorked += h.worked;
       closedDays++;

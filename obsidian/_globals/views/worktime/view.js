@@ -1,10 +1,13 @@
 // Work Time widget for the daily notes.
 //   await dv.view("Work/_Global/views/worktime")
-// Reads/writes the clock_in / clock_out / pause_start / pause_total frontmatter
-// properties. view.css alongside styles it.
-//   pause_start  "HH:mm" while a pause is running, empty otherwise
-//   pause_total  minutes of all finished pauses (summed over every Pause click)
-//   pauses       list of the finished pauses as "HH:mm-HH:mm" (start-end)
+// Reads/writes the clock_in / clock_out frontmatter plus two kinds of tracked
+// gaps, pause and away, each stored the same way. view.css alongside styles it.
+//   <kind>_start  "HH:mm" while one is running, empty otherwise
+//   <kind>_total  minutes of all finished ones (summed over every click)
+//   <kind>s       list of the finished ones as "HH:mm-HH:mm" (start-end)
+// A pause counts towards the minimum break. Time away (errand, doctor, leaving
+// and coming back later) is just not worked: it comes off on top of the break.
+// bin/day writes the same properties - keep the two in sync.
 //
 // Loaded ONCE into globalThis by the note's dataviewjs block and called
 // synchronously on every later render. That matters: Dataview re-renders a
@@ -40,17 +43,30 @@ const clock = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m 
 const span = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`);
 const elapsed = (from, to) => (to - from + 24 * 60) % (24 * 60);   // tolerate crossing midnight
 const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
-const pauseTotal = (fm) => Math.max(0, Math.round(Number(fm.pause_total) || 0));
-// finished pauses plus the one still running, if any
-const pauseSoFar = (fm, at) => {
-  const ps = minutes(fm.pause_start);
-  return pauseTotal(fm) + (ps == null ? 0 : elapsed(ps, at));
+const KINDS = ["pause", "away"];
+const LABEL = { pause: "Pause", away: "Away" };
+const gapTotal = (fm, kind) => Math.max(0, Math.round(Number(fm[`${kind}_total`]) || 0));
+// finished ones plus the one still running, if any
+const gapSoFar = (fm, kind, at) => {
+  const s = minutes(fm[`${kind}_start`]);
+  return gapTotal(fm, kind) + (s == null ? 0 : elapsed(s, at));
 };
-// finished pauses as "HH:mm-HH:mm"; tolerates a single string or a missing field
-const pauseList = (fm) => (Array.isArray(fm.pauses) ? fm.pauses : fm.pauses ? [fm.pauses] : []).map(String);
-const logPause = (fm, from, to) => { fm.pauses = [...pauseList(fm), `${clock(from)}-${clock(to)}`]; };
+// finished ones as "HH:mm-HH:mm"; tolerates a single string or a missing field
+const gapList = (fm, kind) => {
+  const v = fm[`${kind}s`];
+  return (Array.isArray(v) ? v : v ? [v] : []).map(String);
+};
+// inside processFrontMatter: end a running gap at `at`, returns its minutes or null
+const endGap = (fm, kind, at) => {
+  const s = minutes(fm[`${kind}_start`]);
+  if (s == null) return null;
+  fm[`${kind}_total`] = gapTotal(fm, kind) + elapsed(s, at);
+  fm[`${kind}_start`] = null;
+  fm[`${kind}s`] = [...gapList(fm, kind), `${clock(s)}-${clock(at)}`];
+  return elapsed(s, at);
+};
 const deducted = (pause) => Math.max(pause, BREAK_MIN);           // closed day: at least the minimum break
-const net = (gross, pause) => Math.max(0, gross - deducted(pause)); // never negative
+const net = (gross, pause, away = 0) => Math.max(0, gross - away - deducted(pause)); // never negative
 const frontmatter = () => (file ? app.metadataCache.getFileCache(file)?.frontmatter ?? {} : {});
 
 // Balance of the closed days in this note's ISO week: worked minus target.
@@ -67,7 +83,7 @@ const weekBalance = () => {
     const fm = app.metadataCache.getFileCache(f)?.frontmatter ?? {};
     const a = minutes(fm.clock_in), b = minutes(fm.clock_out);
     if (a == null || b == null) continue;
-    balance += net(elapsed(a, b), pauseTotal(fm)) - TARGET_MIN;
+    balance += net(elapsed(a, b), gapTotal(fm, "pause"), gapTotal(fm, "away")) - TARGET_MIN;
     days++;
   }
   return days ? { balance, days } : null;
@@ -109,21 +125,17 @@ const writeClock = async (field, offsetMinutes) => {
       return;
     }
 
-    // a pause still running ends with the day
-    const ps = minutes(fm.pause_start);
-    if (ps != null) {
-      fm.pause_total = pauseTotal(fm) + elapsed(ps, minutes(now));
-      fm.pause_start = null;
-      logPause(fm, ps, minutes(now));
-    }
+    // a pause / away still running ends with the day
+    for (const kind of KINDS) endGap(fm, kind, minutes(now));
 
     const start = minutes(fm.clock_in);
     if (start == null) {
       message = `Clocked out at ${now} — no clock_in recorded for this note.`;
       return;
     }
-    const pause = pauseTotal(fm);
-    message = `Clocked out at ${now} — ${span(net(elapsed(start, minutes(now)), pause))} worked, ${deducted(pause)} min break deducted`;
+    const pause = gapTotal(fm, "pause"), away = gapTotal(fm, "away");
+    message = `Clocked out at ${now} — ${span(net(elapsed(start, minutes(now)), pause, away))} worked, ` +
+      `${deducted(pause)} min break deducted` + (away ? `, ${span(away)} away` : "");
   });
 
   notify(message);
@@ -142,7 +154,7 @@ const clockOut = async () => {
   }
 };
 
-const togglePause = async () => {
+const toggleGap = async (kind) => {
   if (!file) { notify("Work time: no active daily note"); return; }
   const t = new Date();
   const now = `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
@@ -150,21 +162,22 @@ const togglePause = async () => {
 
   await app.fileManager.processFrontMatter(file, (fm) => {
     if (minutes(fm.clock_in) == null || minutes(fm.clock_out) != null) {
-      message = "Pause is only available between clock in and clock out.";
+      message = `${LABEL[kind]} is only available between clock in and clock out.`;
       return;
     }
-    const ps = minutes(fm.pause_start);
-    if (ps == null) {
-      fm.pause_start = now;
-      if (fm.pause_total == null || fm.pause_total === "") fm.pause_total = 0;
-      message = `Pause started at ${now}`;
+    const other = KINDS.find((k) => k !== kind);
+    if (minutes(fm[`${other}_start`]) != null) {
+      message = `${LABEL[other]} is running since ${fm[`${other}_start`]} — end it first.`;
       return;
     }
-    const added = elapsed(ps, minutes(now));
-    fm.pause_total = pauseTotal(fm) + added;
-    fm.pause_start = null;
-    logPause(fm, ps, minutes(now));
-    message = `Pause ended — +${added} min (total ${span(fm.pause_total)})`;
+    const added = endGap(fm, kind, minutes(now));
+    if (added == null) {
+      fm[`${kind}_start`] = now;
+      if (fm[`${kind}_total`] == null || fm[`${kind}_total`] === "") fm[`${kind}_total`] = 0;
+      message = `${LABEL[kind]} started at ${now}`;
+      return;
+    }
+    message = `${LABEL[kind]} ended — +${added} min (total ${span(fm[`${kind}_total`])})`;
   });
 
   notify(message);
@@ -207,14 +220,15 @@ function draw() {
     meter.toggleClass("is-hidden", start == null);
     meter.toggleClass("is-over", worked >= TARGET_MIN);
     fill.style.width = `${Math.min(100, Math.round((worked / TARGET_MIN) * 100))}%`;
-    const pause = running ? pauseSoFar(fm, at) : pauseTotal(fm);
-    capPause.setText(pause ? `Pause ${span(pause)}` : "");
-    capPause.title = pauseList(fm).join("\n");
+    const gap = (kind) => (running ? gapSoFar(fm, kind, at) : gapTotal(fm, kind));
+    const pause = gap("pause"), away = gap("away");
+    capPause.setText([pause && `Pause ${span(pause)}`, away && `Away ${span(away)}`].filter(Boolean).join(" · "));
+    capPause.title = KINDS.flatMap((k) => gapList(fm, k).map((p) => `${LABEL[k]} ${p}`)).join("\n");
     if (worked >= TARGET_MIN) capMain.setText(`${signed(worked - TARGET_MIN)} overtime`);
-    else if (running) capMain.setText(`Leave at ${clock((start + TARGET_MIN + deducted(pause)) % 1440)}`);
+    else if (running) capMain.setText(`Leave at ${clock((start + TARGET_MIN + away + deducted(pause)) % 1440)}`);
     else capMain.setText(`${span(TARGET_MIN - worked)} short`);
     capMain.title = running
-      ? `Target ${span(TARGET_MIN)} + ${deducted(pause)} min break`
+      ? `Target ${span(TARGET_MIN)} + ${deducted(pause)} min break` + (away ? ` + ${span(away)} away` : "")
       : `Target ${span(TARGET_MIN)}`;
     const wk = weekBalance();
     capWeek.setText(wk ? `Week ${signed(wk.balance)}` : "");
@@ -227,24 +241,29 @@ function draw() {
   // Always the same three slots - In, duration, Out - so the row keeps one shape
   // whatever is filled in, mirrored around the duration and lining the two
   // buttons up under In and Out. Empty slots show an em dash.
-  const paused = start != null && end == null && minutes(fm.pause_start) != null;
+  const open = start != null && end == null;
+  const paused = open && minutes(fm.pause_start) != null;
+  const away = open && minutes(fm.away_start) != null;
   chip("is-in", start == null ? "In —" : `In ${clock(start)}`, "Arrival");
   if (start != null && end != null) {
-    const pause = pauseTotal(fm);
-    updateMeter(net(elapsed(start, end), pause), end);
-    chip("is-total", span(net(elapsed(start, end), pause)),
+    const pause = gapTotal(fm, "pause"), awayMin = gapTotal(fm, "away");
+    const worked = net(elapsed(start, end), pause, awayMin);
+    updateMeter(worked, end);
+    chip("is-total", span(worked),
       `Total worked, ${deducted(pause)} min break deducted` +
-      (pause ? ` (${pause} min tracked, minimum ${BREAK_MIN})` : ` (minimum ${BREAK_MIN})`));
+      (pause ? ` (${pause} min tracked, minimum ${BREAK_MIN})` : ` (minimum ${BREAK_MIN})`) +
+      (awayMin ? `, ${span(awayMin)} away` : ""));
   } else if (start != null) {
-    const live = chip(paused ? "is-paused" : "is-running", "", "");
+    const live = chip(paused ? "is-paused" : away ? "is-paused is-away" : "is-running", "", "");
     const tick = () => {
       const at = nowMin();
-      const pause = pauseSoFar(fm, at);
-      const worked = Math.max(0, elapsed(start, at) - pause);
+      const pause = gapSoFar(fm, "pause", at);
+      const worked = Math.max(0, elapsed(start, at) - pause - gapSoFar(fm, "away", at));
       updateMeter(worked, at);
-      if (paused) {
-        live.textContent = `Paused · ${span(elapsed(minutes(fm.pause_start), at))}`;
-        live.title = `On a pause since ${clock(minutes(fm.pause_start))} — ${span(worked)} worked so far`;
+      if (paused || away) {
+        const since = minutes(fm[paused ? "pause_start" : "away_start"]);
+        live.textContent = `${paused ? "Paused" : "Away"} · ${span(elapsed(since, at))}`;
+        live.title = `${paused ? "On a pause" : "Away (not tracked as pause)"} since ${clock(since)} — ${span(worked)} worked so far`;
       } else {
         live.textContent = span(worked);
         live.title = `Worked so far, ${pause} min paused — at least ${BREAK_MIN} min break comes off when you depart`;
@@ -261,8 +280,8 @@ function draw() {
   chip("is-out", end == null ? "Out —" : `Out ${clock(end)}`, "Departure");
 
   const actions = box.createEl("div", { cls: "worktime-row worktime-actions" });
-  const action = (cls, label, handler, disabled = false) => {
-    const b = actions.createEl("button", { cls: `worktime-btn ${cls}`, text: label });
+  const action = (cls, label, handler, disabled = false, parent = actions) => {
+    const b = parent.createEl("button", { cls: `worktime-btn ${cls}`, text: label });
     b.disabled = disabled;
     b.addEventListener("click", async () => {
       try {
@@ -284,8 +303,14 @@ function draw() {
     });
   };
   action("is-in", "Clock In", () => writeClock("clock_in", -5));
-  action(paused ? "is-pause is-resume" : "is-pause", paused ? "Resume" : "Pause", togglePause,
-    start == null || end != null);
+  // Pause and Away share the middle slot, so the buttons still line up with the chips.
+  const split = actions.createDiv({ cls: "worktime-split" });
+  const gapButton = (kind, on, label, onLabel) => {
+    action(on ? "is-pause is-resume" : "is-pause", on ? onLabel : label, () => toggleGap(kind),
+      !open || (open && (paused || away) && !on), split);
+  };
+  gapButton("pause", paused, "Pause", "Resume");
+  gapButton("away", away, "Away", "Back");
   action("is-out", "Clock out", clockOut);
 }
 

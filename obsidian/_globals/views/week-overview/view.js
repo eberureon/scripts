@@ -57,12 +57,17 @@ const nowMin = () => {
   const n = new Date();
   return n.getHours() * 60 + n.getMinutes();
 };
-const pauseTotal = (fm) => Math.max(0, Math.round(Number(fm.pause_total) || 0));
-// finished pauses as "HH:mm-HH:mm" (written by the worktime widget and bin/day)
-const pauseList = (fm) =>
-  (Array.isArray(fm.pauses) ? fm.pauses : fm.pauses ? [fm.pauses] : []).map(String);
+// pause / away gaps, stored as <kind>_start, <kind>_total, <kind>s (see the worktime view)
+const gapTotal = (fm, kind) => Math.max(0, Math.round(Number(fm[`${kind}_total`]) || 0));
+const pauseTotal = (fm) => gapTotal(fm, "pause");
+// finished gaps as "HH:mm-HH:mm" (written by the worktime widget and bin/day)
+const gapList = (fm, kind) => {
+  const v = fm[`${kind}s`];
+  return (Array.isArray(v) ? v : v ? [v] : []).map(String);
+};
 const deducted = (pause) => Math.max(pause, BREAK_MIN);
-const net = (gross, pause) => Math.max(0, gross - deducted(pause));
+// time away is not worked and does not count towards the break
+const net = (gross, pause, away = 0) => Math.max(0, gross - away - deducted(pause));
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const BB_ERRORS = {
   "no-token":
@@ -196,30 +201,41 @@ const hours = (day) => {
   const start = minutes(fm.clock_in),
     end = minutes(fm.clock_out);
   if (start == null) return { state: "none" };
-  const pauses = pauseList(fm);
+  const pauses = gapList(fm, "pause"),
+    aways = gapList(fm, "away");
+  const base = { start, pauses, aways };
   if (end != null) {
-    const pause = pauseTotal(fm);
+    const pause = pauseTotal(fm),
+      away = gapTotal(fm, "away");
     return {
+      ...base,
       state: "closed",
-      start,
       end,
       pause,
-      pauses,
-      worked: net(elapsed(start, end), pause),
+      away,
+      worked: net(elapsed(start, end), pause, away),
     };
   }
   if (!day.d.isSame(today, "day"))
-    return { state: "unclosed", start, pause: pauseTotal(fm), pauses };
-  const at = nowMin(),
-    ps = minutes(fm.pause_start);
-  const pause = pauseTotal(fm) + (ps == null ? 0 : elapsed(ps, at));
+    return { ...base, state: "unclosed", pause: pauseTotal(fm), away: gapTotal(fm, "away") };
+  // a gap still running counts up to now and shows as "HH:mm-…"
+  const at = nowMin();
+  const live = (kind, list) => {
+    const s = minutes(fm[`${kind}_start`]);
+    return s == null
+      ? [gapTotal(fm, kind), list]
+      : [gapTotal(fm, kind) + elapsed(s, at), [...list, `${clock(s)}-…`]];
+  };
+  const [pause, livePauses] = live("pause", pauses),
+    [away, liveAways] = live("away", aways);
   return {
     state: "running",
     start,
     pause,
-    // a pause still running shows as "HH:mm-…"
-    pauses: ps == null ? pauses : [...pauses, `${clock(ps)}-…`],
-    worked: Math.max(0, elapsed(start, at) - pause),
+    away,
+    pauses: livePauses,
+    aways: liveAways,
+    worked: Math.max(0, elapsed(start, at) - pause - away),
   };
 };
 
@@ -363,12 +379,14 @@ function renderDays(days) {
             ? `${deducted(h.pause)} min`
             : `${h.pause} min`,
     });
-    if (h.pauses?.length) {
+    if (h.pauses?.length || h.aways?.length) {
       const list = pauseCell.createDiv({ cls: "wo-pause-list" });
       for (const p of h.pauses) list.createDiv({ text: p });
+      for (const p of h.aways) list.createDiv({ cls: "is-away", text: `away ${p}` });
       pauseCell.title =
-        `${h.pause} min tracked` +
-        (h.state === "closed" && h.pause < BREAK_MIN ? `, minimum ${BREAK_MIN} deducted` : "");
+        `${h.pause} min pause tracked` +
+        (h.state === "closed" && h.pause < BREAK_MIN ? `, minimum ${BREAK_MIN} deducted` : "") +
+        (h.away ? `\n${span(h.away)} away (not worked, not a break)` : "");
     }
     if (h.state === "closed") {
       closedWorked += h.worked;
@@ -431,7 +449,7 @@ function renderDays(days) {
   if (running)
     stat(
       "today",
-      `${span(running.worked)} · leave ${clock((running.start + TARGET_MIN + deducted(running.pause)) % 1440)}`,
+      `${span(running.worked)} · leave ${clock((running.start + TARGET_MIN + running.away + deducted(running.pause)) % 1440)}`,
       "is-running",
     );
   return commitCells;

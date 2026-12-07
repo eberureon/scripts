@@ -71,9 +71,9 @@ const tasksIn = (p, done) => {
 switch (input?.section) {
   case "hours": {
     // Worked time of the current ISO week, from the clock_in / clock_out /
-    // pause_start / pause_total properties. Must match the worktime view: a
-    // closed day has max(tracked pauses, BREAK_MIN) deducted, a day still
-    // running only the pauses taken so far.
+    // pause_* / away_* properties. Must match the worktime view: a closed day
+    // has max(tracked pauses, BREAK_MIN) deducted, a day still running only the
+    // pauses taken so far; time away always comes off on top.
     const BREAK_MIN = 30;
     const mins = (v) => {
       const m = String(v ?? "").match(/(\d{1,2}):(\d{2})/);
@@ -88,10 +88,13 @@ switch (input?.section) {
         if (a == null) return { page: p, worked: 0, running: false };
         const now = new Date().getHours() * 60 + new Date().getMinutes();
         const gross = ((b ?? now) - a + 1440) % 1440;
-        const ps = mins(fm.pause_start);
-        const pause = Math.max(0, Math.round(Number(fm.pause_total) || 0)) +
-          (b == null && ps != null ? (now - ps + 1440) % 1440 : 0);
-        return { page: p, worked: Math.max(0, gross - (b == null ? pause : Math.max(pause, BREAK_MIN))), running: b == null };
+        const gap = (kind) => {
+          const s = mins(fm[`${kind}_start`]);
+          return Math.max(0, Math.round(Number(fm[`${kind}_total`]) || 0)) +
+            (b == null && s != null ? (now - s + 1440) % 1440 : 0);
+        };
+        const pause = gap("pause"), away = gap("away");
+        return { page: p, worked: Math.max(0, gross - away - (b == null ? pause : Math.max(pause, BREAK_MIN))), running: b == null };
       })
       .filter((d) => d.worked > 0 || d.running);
 

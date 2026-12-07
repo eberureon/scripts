@@ -6,6 +6,9 @@ clock_out:
 pause_start:
 pause_total: 0
 pauses: []
+away_start:
+away_total: 0
+aways: []
 tags:
   - daily
   - log

@@ -6,8 +6,12 @@ the Templater template (_templates/daily-note-template.md) uses. Keep the two in
 sync: the note body below mirrors the template's rendered output.
 
   day   [today|tomorrow|yesterday|YYYY-MM-DD] [-e]   create if missing, print path (-e: open in $EDITOR)
-  day   start | end | pause                          clock in (-5 min) / out (+5 min, moves open tasks) / toggle a pause
-  day   status                                       times, pause, worked, leave-at
+  day   start | end | pause | away                   clock in (-5 min) / out (+5 min, moves open tasks) / toggle a pause / toggle away
+  day   status                                       times, pause, away, worked, leave-at
+
+A pause counts towards the minimum break (BREAK_MIN). Time away (errand, doctor,
+leaving early and coming back) is simply not worked: it comes off the day on top
+of the break and never counts as one.
   day   todo [-g|--general] "text"                   add an open task to "TODOs Today" (-g: "General TODOs")
   day   log "text"                                   add a bullet to "Done Today"
   day   sessions                                     open IDE projects and terminal sessions
@@ -97,6 +101,9 @@ clock_out:
 pause_start:
 pause_total: 0
 pauses: []
+away_start:
+away_total: 0
+aways: []
 tags:
   - daily
   - log
@@ -245,13 +252,9 @@ def fm_set_list(fm_lines, key, items):
                 j += 1
             fm_lines[i:j] = block
             return
-    anchor = next((i for i, l in enumerate(fm_lines) if l.startswith("pause_total:")), len(fm_lines) - 1)
+    total = f"{key[:-1]}_total:"   # pauses -> pause_total, aways -> away_total
+    anchor = next((i for i, l in enumerate(fm_lines) if l.startswith(total)), len(fm_lines) - 1)
     fm_lines[anchor + 1:anchor + 1] = block
-
-
-def log_pause(fm, start, end):
-    """Record a finished pause as "HH:MM-HH:MM" in `pauses`, next to pause_total."""
-    fm_set_list(fm, "pauses", fm_list(fm, "pauses") + [f"{clock(start)}-{clock(end)}"])
 
 
 def minutes(v):
@@ -276,11 +279,39 @@ def now_min(offset=0):
     return t.hour * 60 + t.minute
 
 
-def pause_total(fm):
+# Two kinds of tracked gaps, stored the same way:
+#   <kind>_start  "HH:MM" while one is running   <kind>_total  minutes of the finished ones
+#   <kind>s       list of the finished ones as "HH:MM-HH:MM"
+KINDS = ("pause", "away")
+
+
+def gap_total(fm, kind):
     try:
-        return max(0, round(float(fm_get(fm, "pause_total") or 0)))
+        return max(0, round(float(fm_get(fm, f"{kind}_total") or 0)))
     except ValueError:
         return 0
+
+
+def gap_so_far(fm, kind, at):
+    """Finished gaps plus the one still running, if any."""
+    s = minutes(fm_get(fm, f"{kind}_start"))
+    return gap_total(fm, kind) + (elapsed(s, at) if s is not None else 0)
+
+
+def gap_end(fm, kind, at):
+    """End a running gap at `at`; returns its minutes (None if none was running)."""
+    s = minutes(fm_get(fm, f"{kind}_start"))
+    if s is None:
+        return None
+    fm_set(fm, f"{kind}_total", gap_total(fm, kind) + elapsed(s, at))
+    fm_set(fm, f"{kind}_start", None)
+    fm_set_list(fm, f"{kind}s", fm_list(fm, f"{kind}s") + [f"{clock(s)}-{clock(at)}"])
+    return elapsed(s, at)
+
+
+def worked(start, at, pause, away, closed):
+    """Closed day: at least BREAK_MIN comes off; running day: only what was taken."""
+    return max(0, elapsed(start, at) - away - (max(pause, BREAK_MIN) if closed else pause))
 
 
 def edit_today(fn):
@@ -304,35 +335,31 @@ def cmd_out(fm):
     if fm_get(fm, "clock_out"):
         die(f"already clocked out at {fm_get(fm, 'clock_out')} - edit clock_out to change it")
     end = now_min(5)
-    ps = minutes(fm_get(fm, "pause_start"))
-    if ps is not None:   # a running pause ends with the day
-        fm_set(fm, "pause_total", pause_total(fm) + elapsed(ps, end))
-        fm_set(fm, "pause_start", None)
-        log_pause(fm, ps, end)
+    for kind in KINDS:   # a running pause / away ends with the day
+        gap_end(fm, kind, end)
     fm_set(fm, "clock_out", clock(end))
     start = minutes(fm_get(fm, "clock_in"))
     if start is None:
         return f"Clocked out at {clock(end)} - no clock_in recorded"
-    p = pause_total(fm)
-    worked = max(0, elapsed(start, end) - max(p, BREAK_MIN))
-    return f"Clocked out at {clock(end)} - {span(worked)} worked, {max(p, BREAK_MIN)} min break deducted"
+    p, a = gap_total(fm, "pause"), gap_total(fm, "away")
+    return (f"Clocked out at {clock(end)} - {span(worked(start, end, p, a, True))} worked, "
+            f"{max(p, BREAK_MIN)} min break deducted" + (f", {span(a)} away" if a else ""))
 
 
-def cmd_pause(fm):
+def toggle_gap(fm, kind, label):
     if minutes(fm_get(fm, "clock_in")) is None or fm_get(fm, "clock_out"):
-        die("pause is only available between day start and day end")
+        die(f"{kind} is only available between day start and day end")
+    other = next(k for k in KINDS if k != kind)
+    if minutes(fm_get(fm, f"{other}_start")) is not None:
+        die(f"{other} is running since {fm_get(fm, f'{other}_start')} - end it first (day {other})")
     now = now_min()
-    ps = minutes(fm_get(fm, "pause_start"))
-    if ps is None:
-        fm_set(fm, "pause_start", clock(now))
-        if fm_get(fm, "pause_total") is None:
-            fm_set(fm, "pause_total", 0)
-        return f"Pause started at {clock(now)}"
-    added = elapsed(ps, now)
-    fm_set(fm, "pause_total", pause_total(fm) + added)
-    fm_set(fm, "pause_start", None)
-    log_pause(fm, ps, now)
-    return f"Pause ended - +{added} min (total {span(pause_total(fm))})"
+    added = gap_end(fm, kind, now)
+    if added is None:
+        fm_set(fm, f"{kind}_start", clock(now))
+        if fm_get(fm, f"{kind}_total") is None:
+            fm_set(fm, f"{kind}_total", 0)
+        return f"{label} started at {clock(now)}"
+    return f"{label} ended - +{added} min (total {span(gap_total(fm, kind))})"
 
 
 def cmd_status():
@@ -343,23 +370,28 @@ def cmd_status():
         return
     fm, _ = split_fm(p.read_text(encoding="utf-8"))
     start, end = minutes(fm_get(fm, "clock_in")), minutes(fm_get(fm, "clock_out"))
-    ps = minutes(fm_get(fm, "pause_start"))
     now = now_min()
     print(f"Note     {p.relative_to(v)}")
     print(f"In/Out   {clock(start) if start is not None else '—'} / {clock(end) if end is not None else '—'}")
     if start is None:
         return
-    pause = pause_total(fm) + (elapsed(ps, now) if ps is not None and end is None else 0)
-    print(f"Pause    {span(pause)}{' (running since ' + clock(ps) + ')' if ps is not None and end is None else ''}")
-    if fm_list(fm, "pauses"):
-        print(f"         {', '.join(fm_list(fm, 'pauses'))}")
+    at = end if end is not None else now
+    total = {}
+    for kind in KINDS:
+        s = minutes(fm_get(fm, f"{kind}_start")) if end is None else None
+        total[kind] = gap_so_far(fm, kind, at) if s is not None else gap_total(fm, kind)
+        items = fm_list(fm, f"{kind}s")
+        if not total[kind] and not items and s is None:
+            continue
+        print(f"{kind.capitalize():<8} {span(total[kind])}{' (running since ' + clock(s) + ')' if s is not None else ''}")
+        if items:
+            print(f"         {', '.join(items)}")
+    pause, away = total["pause"], total["away"]
     if end is not None:
-        worked = max(0, elapsed(start, end) - max(pause, BREAK_MIN))
-        print(f"Worked   {span(worked)}  ({max(pause, BREAK_MIN)} min break deducted)")
+        print(f"Worked   {span(worked(start, end, pause, away, True))}  ({max(pause, BREAK_MIN)} min break deducted)")
     else:
-        worked = max(0, elapsed(start, now) - pause)
-        print(f"Worked   {span(worked)} so far")
-        print(f"Leave at {clock(start + TARGET_MIN + max(pause, BREAK_MIN))}  (target {span(TARGET_MIN)})")
+        print(f"Worked   {span(worked(start, now, pause, away, False))} so far")
+        print(f"Leave at {clock(start + TARGET_MIN + away + max(pause, BREAK_MIN))}  (target {span(TARGET_MIN)})")
 
 
 def clean_text(text):
@@ -567,7 +599,9 @@ def main(argv):
         edit_today(cmd_out)
         print(move_open_tasks())
     elif cmd == "pause":
-        edit_today(cmd_pause)
+        edit_today(lambda fm: toggle_gap(fm, "pause", "Pause"))
+    elif cmd == "away":
+        edit_today(lambda fm: toggle_gap(fm, "away", "Away"))
     elif cmd == "status":
         cmd_status()
     elif cmd == "todo":
